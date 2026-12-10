@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniCraft - 我的世界重制版</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: "Segoe UI", system-ui, sans-serif; }
+  /* 关闭文字选中：背包拖拽/挖掘按住时浏览器不再选中界面文字 */
+  html, body, #game, .hud, #invOverlay, .panelBox, #menu, #slotRow, .slot, #creativeInv, #recipeList, #toast {
+    user-select: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; touch-action: none;
+  }
+  #game { width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; pointer-events: none; z-index: 10; }
+  #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 118px; z-index: 14;
+    padding: 6px 14px; border-radius: 6px; background: rgba(12, 16, 22, .78); color: #ffe9b8; font-size: 13px;
+    border: 1px solid rgba(255, 233, 184, .35); opacity: 0; transition: opacity .35s; pointer-events: none; }
+
+  /* 左上：世界信息 + 快捷键提示 */
+  #info { top: 12px; left: 12px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+  #info h1 { font-size: 16px; letter-spacing: 2px; opacity: .85; }
+  #worldInfo { font-size: 12px; opacity: .75; margin-top: 2px; }
+  #modeInfo { font-size: 12px; opacity: .75; margin-top: 2px; color: #ffd97a; }
+  #hint { font-size: 11px; opacity: .55; margin-top: 6px; }
+  #fps { top: 12px; right: 12px; color: #9fd6ff; font-size: 12px; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+
+  #crosshair { top: 50%; left: 50%; transform: translate(-50%, -50%); width: 22px; height: 22px; opacity: .8; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.6); }
+  #crosshair::before { left: 10px; top: 2px; width: 2px; height: 18px; }
+  #crosshair::after { left: 2px; top: 10px; width: 18px; height: 2px; }
+
+  /* 底部：生命/饥饿/氧气条 + 快捷栏（条每条约 3.5 个快捷栏槽宽，互不遮挡） */
+  #barsWrap { bottom: 66px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 1px; width: 460px; }
+  #barRow { display: flex; justify-content: space-between; align-items: flex-start; }
+  /* 护甲条：原版位置 = 生命条正上方、与其右端对齐；每图标 2 点，未穿装备时整条隐藏 */
+  #armorBar { display: flex; gap: 1px; justify-content: flex-end; width: 160px; }
+  #armorBar canvas { width: 16px; height: 16px; image-rendering: pixelated; }
+  /* 吸收黄心（金苹果）：护甲条上方一行，无黄心时隐藏 */
+  #absorbBar { display: none; gap: 1px; justify-content: flex-end; width: 160px; }
+  #absorbBar canvas { width: 16px; height: 16px; image-rendering: pixelated; }
+  .bar { display: flex; gap: 1px; height: 18px; }
+  .bar canvas { width: 16px; height: 16px; image-rendering: pixelated; }
+  .barCol { display: flex; flex-direction: column; align-items: flex-end; }
+  #breath { display: flex; gap: 1px; justify-content: flex-end; margin-top: 1px; }
+  #breath canvas { width: 14px; height: 14px; image-rendering: pixelated; }
+  #hotbarLabel { bottom: 90px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.9); opacity: .9; }
+  #hotbar { bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; }
+
+  .slot { width: 42px; height: 42px; background: rgba(20, 24, 30, .72); border: 2px solid #6b7683; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; }
+  .slot.sel { border-color: #e8f2ff; background: rgba(60, 78, 100, .8); }
+  .slot canvas { image-rendering: pixelated; }
+  .slot .cnt { position: absolute; right: 3px; bottom: 1px; color: #fff; font-size: 11px; text-shadow: 0 1px 2px #000; }
+  /* 工具耐久条：槽位底部细条，绿 >50% / 黄 >25% / 红 */
+  .durTrack { position: absolute; left: 4px; right: 4px; bottom: 3px; height: 3px; background: rgba(0,0,0,.55); border-radius: 2px; pointer-events: none; }
+  .durFill { height: 100%; border-radius: 2px; background: #4caf50; }
+
+  /* 原版式背包 */
+  #invOverlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 10, 14, .55); }
+  #invPanel { background: linear-gradient(#2b3139, #22282f); border: 2px solid #5a6675; border-radius: 10px; padding: 18px 22px; color: #fff; }
+  #invPanel h2 { font-size: 15px; letter-spacing: 2px; margin-bottom: 12px; opacity: .85; }
+  #craftRow { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  #craftGrid { display: grid; grid-template-columns: repeat(2, 42px); gap: 4px; }
+  #craftArrow { font-size: 18px; opacity: .7; }
+  #craftOut .slot { border-color: #c8d6e8; }
+  #creativeInv { display: grid; grid-template-columns: repeat(9, 42px); gap: 4px; }
+  #creativeTabs { display: flex; gap: 6px; margin: 8px 0 6px; }
+  .ctab { padding: 5px 10px; border-radius: 5px; border: 1px solid #6b7683; background: #33404f; color: #cfe0f2; cursor: pointer; font-size: 12px; }
+  .ctab.on { background: #5a6f86; color: #fff; border-color: #9db4cc; }
+  #creativeSearch { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 5px; border: 1px solid #6b7683; background: #232c38; color: #eaf3ff; font-size: 12px; margin-bottom: 6px; user-select: text; }
+  #creativeScroll { max-height: 150px; overflow-y: auto; margin-bottom: 12px; padding-right: 4px; }
+  #trashSlot { width: 42px; height: 42px; flex: none; display: flex; align-items: center; justify-content: center; border: 2px solid #8a4a4a; border-radius: 5px; background: #3a2626; font-size: 20px; cursor: pointer; user-select: none; margin-bottom: 12px; }
+  #trashSlot:hover { border-color: #d86a6a; background: #4a2e2e; }
+  #creativeLabel { font-size: 12px; opacity: .7; margin-bottom: 6px; color: #ffd97a; }
+  #mainInv { display: grid; grid-template-columns: repeat(9, 42px); gap: 4px; }
+  #hotbarInv { display: grid; grid-template-columns: repeat(9, 42px); gap: 4px; margin-top: 10px; }
+  #armorRow { display: grid; grid-template-columns: repeat(4, 42px); gap: 4px; margin-bottom: 6px; }
+  #armorRow .slot { border-color: #8a94a8; }
+  #armorLabel { font-size: 12px; opacity: .65; margin-bottom: 10px; color: #c8d6e8; }
+  #recipeBtn, #wbRecipeBtn { margin: 10px 0 0; padding: 8px 14px; border-radius: 6px; border: 1px solid #6b7683; background: #3d4a5c; color: #eaf3ff; cursor: pointer; font-size: 13px; }
+  #recipeBtn:hover, #wbRecipeBtn:hover { background: #4d5d73; }
+  #wbOverlay, #furnaceOverlay, #chestOverlay, #recipeOverlay { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(8, 10, 14, .55); }
+  .panelBox { background: linear-gradient(#2b3139, #22282f); border: 2px solid #5a6675; border-radius: 10px; padding: 18px 22px; color: #fff; }
+  .panelBox h2 { font-size: 15px; letter-spacing: 2px; margin-bottom: 12px; opacity: .85; }
+  .panelBox button { margin-top: 14px; width: 100%; padding: 9px; border-radius: 6px; border: 1px solid #6b7683; background: #3d4a5c; color: #eaf3ff; cursor: pointer; font-size: 13px; }
+  .panelBox button:hover { background: #4d5d73; }
+  #wbGrid { display: grid; grid-template-columns: repeat(3, 42px); gap: 4px; }
+  .craftRow { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .craftRow .arrow { font-size: 18px; opacity: .7; }
+  #wbOut .slot { border-color: #c8d6e8; }
+  #wbInv, #wbHot, #fInv, #fHot, #chestInv, #chestHot { display: grid; grid-template-columns: repeat(9, 42px); gap: 4px; }
+  #wbHot, #fHot, #chestHot { margin-top: 10px; }
+  .furnRow { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .furnRow .slot { border-color: #c8d6e8; }
+  .furnCol { display: flex; flex-direction: column; align-items: center; gap: 4px; }   /* 原版熔炉：上格原料、下格燃料，火焰在中间（r169 bugfix：原误用 // 注释，CSS 无 // 会吞掉下一条 .furnMid 规则） */
+  .furnMid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 44px; align-self: center; }
+  #flame { width: 26px; height: 18px; border-radius: 4px; background: #2b3139; }
+  #flame.lit { background: radial-gradient(circle at 50% 70%, #ffe08a, #ff8a30 60%, #6b3f1e); }
+  #arrow { position: relative; font-size: 30px; color: #aeb9c9; height: 34px; width: 34px; line-height: 34px; }
+  .arrowBase { position: absolute; inset: 0; opacity: .55; }
+  #arrowFill { position: absolute; left: 0; top: 0; width: 0; overflow: hidden; color: #ffd36b; white-space: pre; }
+  #itemTip { position: fixed; z-index: 31; pointer-events: none; display: none; padding: 5px 9px; border-radius: 5px;
+    background: rgba(16,20,26,.92); border: 1px solid #7d8899; color: #eaf3ff; font-size: 12px; letter-spacing: .5px; }
+  #itemTip .tipSub { opacity: .7; font-size: 11px; }
+  .furnHint { font-size: 12px; opacity: .65; margin-bottom: 10px; }
+  #chestGrid { display: grid; grid-template-columns: repeat(9, 42px); gap: 4px; margin-bottom: 12px; }
+  #recipeList { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; max-width: 560px; }
+  #recipeList button { margin: 0; padding: 6px 8px; font-size: 12px; background: #33404f; }
+  #recipeDetail { display: flex; gap: 14px; align-items: center; }
+  #recipeGrid { display: grid; grid-template-columns: repeat(3, 34px); gap: 4px; }
+  #recipeGrid .slot { width: 34px; height: 34px; pointer-events: none; }
+  #recipeInfo { font-size: 13px; opacity: .85; max-width: 220px; }
+  #invCloseBtn:hover { background: #4d5d73; }
+  #cursorItem { position: fixed; z-index: 30; pointer-events: none; display: none; width: 34px; height: 34px; background: rgba(25,30,38,.85); border: 1px solid #7d8899; border-radius: 4px;
+    align-items: center; justify-content: center; }
+  #cursorItem .cnt { color: #fff; font-size: 10px; position: absolute; right: 2px; bottom: 0; text-shadow: 0 1px 2px #000; }
+
+  /* 菜单 */
+  #overlay { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: radial-gradient(ellipse at center, rgba(18, 26, 40, .82), rgba(6, 8, 12, .9)); color: #e8f2ff; }
+  #ovTitle { font-size: 30px; letter-spacing: 8px; text-shadow: 0 2px 12px #7fd3ff; }
+  #startBtn { padding: 12px 34px; font-size: 18px; border-radius: 8px; border: 1px solid #7fd3ff; background: #2f5f86; color: #fff; cursor: pointer; box-shadow: 0 0 18px rgba(127,211,255,.35); }
+  #startBtn:hover { background: #3d77a8; }
+  .btnRow { display: flex; gap: 10px; }
+  .btnRow button { padding: 8px 16px; border-radius: 6px; border: 1px solid #5a6675; background: #33404f; color: #eaf3ff; cursor: pointer; font-size: 13px; }
+  .btnRow button:hover { background: #46576b; }
+  #creativeRow { display: flex; align-items: center; gap: 8px; font-size: 13px; opacity: .9; }
+  #timeRow { display: flex; align-items: center; gap: 10px; font-size: 13px; opacity: .9; margin: 8px 0; }
+  #timeRow input[type=range] { flex: 1; }
+#modeLabel { opacity: .75; }
+.modeBtn { padding: 6px 14px; border-radius: 6px; border: 1px solid #5a6675; background: #33404f; color: #eaf3ff; cursor: pointer; font-size: 13px; }
+.modeBtn:hover { background: #46576b; }
+.modeBtn.active { background: #2f6b4f; border-color: #7fd3a6; color: #e8fff2; }
+#modeDesc { font-size: 12px; opacity: .65; margin-top: 4px; }
+  #saveStatus { font-size: 12px; opacity: .7; min-height: 16px; }
+#saveRow { display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: .9; }
+#saveRow input { flex: 1; min-width: 160px; padding: 5px 8px; border-radius: 6px; border: 1px solid #5a6675; background: #232d3a; color: #eaf3ff; font-size: 12px; }
+#saveRow input::placeholder { color: #9fb0c2; opacity: .8; }
+  #buildStamp { font-size: 11px; opacity: .5; margin-top: 2px; }
+  .keys { font-size: 12px; line-height: 1.9; opacity: .8; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 8px; padding: 10px 16px; max-width: 420px; }
+  .keys b { color: #ffd97a; }
+  #fatal { position: fixed; bottom: 10px; left: 10px; color: #ff7a6e; font-size: 12px; z-index: 40; }
+  #hurtFlash { position: fixed; inset: 0; z-index: 24; pointer-events: none; opacity: 0; transition: opacity .12s linear;
+    background: radial-gradient(closest-side, rgba(190,40,30,0) 45%, rgba(170,22,16,.6) 100%); }
+  #deathFlash { position: fixed; inset: 0; z-index: 25; background: rgba(190, 40, 30, .35); color: #ffd9d0;
+    display: flex; align-items: center; justify-content: center; font-size: 22px; letter-spacing: 3px; opacity: 0; pointer-events: none; text-shadow: 0 2px 8px #000; }
+  #sleepFade { position: fixed; inset: 0; z-index: 26; background: #05070d; opacity: 0; pointer-events: none; transition: opacity .1s linear; }
+  /* 水下视效：整屏深蓝罩 + 中心透明（配合雾色/隐藏天空），z 在 HUD 之上、面板之下 */
+  #uwOverlay { position: fixed; inset: 0; z-index: 12; pointer-events: none; display: none;
+    background: radial-gradient(ellipse at center, rgba(24, 70, 130, .16) 0%, rgba(12, 45, 95, .38) 62%, rgba(8, 32, 72, .58) 100%); }
+  /* 雨天氛围罩：压暗整个世界（z 在 HUD 之下，界面不受影响） */
+  #weatherTint { position: fixed; inset: 0; z-index: 9; pointer-events: none; display: none; }
+  /* F3 调试面板：左上角等宽小字 */
+  #debugPanel { position: fixed; top: 8px; left: 8px; z-index: 11; margin: 0; display: none; pointer-events: none;
+    font: 12px/1.5 Consolas, monospace; color: #eaf3ff; text-shadow: 0 1px 2px #000; background: rgba(10, 14, 20, .45);
+    padding: 6px 10px; border-radius: 6px; white-space: pre; }
+  /* 成就达成提示：顶部滑入 */
+  #achToast { position: fixed; top: -80px; left: 50%; transform: translateX(-50%); z-index: 29; pointer-events: none;
+    background: rgba(24, 30, 40, .92); border: 1px solid #d9a441; border-radius: 8px; padding: 8px 18px; text-align: center;
+    transition: top .4s ease; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+  #achToast.show { top: 16px; }
+  #achToastTitle { color: #ffd97a; font-size: 14px; font-weight: 700; }
+  #achToastDesc { color: #cfd8e3; font-size: 12px; margin-top: 2px; }
+  /* 成就面板（z 高于暂停菜单，从菜单里打开时盖在上面） */
+  #achPanel { position: fixed; inset: 0; z-index: 32; display: none; align-items: center; justify-content: center; background: rgba(8, 10, 14, .55); }
+  #achBox { width: min(560px, 92vw); max-height: 76vh; display: flex; flex-direction: column; gap: 10px;
+    background: rgba(20, 26, 34, .96); border: 1px solid #5a6675; border-radius: 10px; padding: 16px 18px; }
+  #achHead { display: flex; align-items: center; justify-content: space-between; }
+  #achHead b { color: #ffd97a; font-size: 16px; }
+  #achCount { color: #9fb0c3; font-size: 12px; }
+  #achCloseBtn { padding: 4px 12px; border-radius: 6px; border: 1px solid #5a6675; background: #33404f; color: #eaf3ff; cursor: pointer; }
+  #achList { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .achRow { padding: 7px 10px; border-radius: 6px; background: rgba(255,255,255,.04); color: #8b98a8; font-size: 13px; }
+  .achRow.done { background: rgba(217, 164, 65, .12); color: #ffe9b8; border: 1px solid rgba(217, 164, 65, .4); }
+  #deathOverlay { position: fixed; inset: 0; z-index: 28; display: none; align-items: center; justify-content: center;
+    background: radial-gradient(closest-side, rgba(90,18,14,.55) 0%, rgba(28,8,6,.86) 100%); }
+  #deathBox { background: #2a1b18; border: 2px solid #6b4a3d; border-radius: 6px; padding: 22px 30px; text-align: center;
+    color: #ffe6da; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  #deathBox h2 { font-size: 26px; letter-spacing: 3px; margin: 0 0 8px; text-shadow: 0 2px 8px #000; }
+  #deathBox p { font-size: 12px; opacity: .75; margin: 0 0 16px; }
+  #respawnBtn { background: #c0503f; border: 2px solid #8f3a2e; color: #fff3ec; padding: 9px 22px; font-size: 14px;
+    letter-spacing: 2px; border-radius: 4px; cursor: pointer; }
+  #respawnBtn:hover { background: #d55c48; }
+  /* 设置 / 统计面板（z 与成就面板同层） */
+  #settingsPanel, #statsPanel { position: fixed; inset: 0; z-index: 32; display: none; align-items: center; justify-content: center; background: rgba(8, 10, 14, .55); }
+  .setBox { width: min(420px, 92vw); display: flex; flex-direction: column; gap: 12px;
+    background: rgba(20, 26, 34, .96); border: 1px solid #5a6675; border-radius: 10px; padding: 16px 18px; color: #dfe8f2; }
+  .setBox h3 { margin: 0; color: #ffd97a; font-size: 16px; letter-spacing: 2px; }
+  .setRow { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .setRow label { width: 96px; color: #9fb0c3; flex: none; }
+  .setRow input[type=range] { flex: 1; accent-color: #7fd3a6; }
+  .setRow input[type=checkbox] { width: 16px; height: 16px; accent-color: #7fd3a6; }
+  .setVal { width: 52px; text-align: right; color: #eaf3ff; flex: none; }
+  .setClose { align-self: flex-end; padding: 5px 14px; border-radius: 6px; border: 1px solid #5a6675; background: #33404f; color: #eaf3ff; cursor: pointer; }
+  .setClose:hover { background: #46576b; }
+  .setSec { margin: 2px 0 -6px; color: #ffd97a; font-size: 12px; letter-spacing: 2px; border-top: 1px solid #2c3542; padding-top: 9px; }
+  .setBox h3 + .setSec { border-top: none; padding-top: 0; margin-top: 0; }
+  .setHint { font-size: 11px; color: #7f8ea3; margin: -9px 0 0 106px; line-height: 1.35; }
+  #statsBody { margin: 0; color: #cfd8e3; font-size: 13px; line-height: 1.9; white-space: pre-line; font-family: inherit; }
+  /* 闪电白闪：全屏白色覆盖层，透明度由 game.js triggerLightning/updateWeatherFx 驱动 */
+  #lightningFlash { position: fixed; inset: 0; z-index: 13; background: #fff; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="hud" id="info">
+  <h1>MINICRAFT</h1>
+  <div id="worldInfo"></div>
+  <div id="modeInfo"></div>
+  <div id="hint">地图无限延伸（区块按确定性噪声生成，走到哪生成到哪） · 键位与操作说明见暂停菜单（Esc）</div>
+</div>
+<div class="hud" id="fps"></div>
+<div class="hud" id="crosshair"></div>
+
+<div class="hud" id="barsWrap">
+  <div id="absorbBar"></div>
+  <div id="armorBar"></div>
+  <div id="barRow">
+    <div class="bar" id="hearts"></div>
+    <div class="barCol"><div class="bar" id="hunger"></div><div id="breath"></div></div>
+  </div>
+</div>
+<div class="hud" id="hotbarLabel"></div>
+<div class="hud" id="hotbar"></div>
+<div id="toast"></div>
+
+<div id="invOverlay">
+  <div id="invPanel">
+    <h2>背包</h2>
+    <div id="armorRow"></div>
+    <div id="armorLabel">穿戴槽：头盔 · 胸甲 · 护腿 · 靴子（皮革/铁/钻石，穿上才生效）</div>
+    <div id="craftRow">
+      <div id="craftGrid"></div>
+      <span id="craftArrow">➔</span>
+      <div id="craftOut"></div>
+    </div>
+    <button id="recipeBtn">配方查询</button>
+    <div id="creativeLabel" style="display:none">创造物品栏：左键拿一组到光标（方块 64 / 工具装备 1），Shift+左键直接放进背包；模板永不减少</div>
+    <div id="creativeTabs"><button data-tab="all" class="ctab on">全部</button><button data-tab="build" class="ctab">建筑方块</button><button data-tab="tools" class="ctab">工具装备</button><button data-tab="food" class="ctab">食物</button><button data-tab="deco" class="ctab">装饰杂项</button></div>
+    <input id="creativeSearch" placeholder="搜索物品名…" />
+    <div id="creativeWrap" style="display:flex;gap:8px;align-items:flex-start"><div id="creativeScroll" style="flex:1"><div id="creativeInv"></div></div><div id="trashSlot" title="销毁格：左键销毁光标整组 · 右键每次销毁 1 个">🗑</div></div>
+    <div id="mainInv"></div>
+    <div id="hotbarInv"></div>
+    <button id="invCloseBtn">关闭背包</button>
+  </div>
+</div>
+<div id="wbOverlay">
+  <div class="panelBox">
+    <h2>工作台（3×3 合成）</h2>
+    <div class="craftRow"><div id="wbGrid"></div><span class="arrow">➔</span><div id="wbOut"></div></div>
+    <button id="wbRecipeBtn">配方查询</button>
+    <div id="wbInv"></div>
+    <div id="wbHot"></div>
+    <button id="wbCloseBtn">关闭工作台</button>
+  </div>
+</div>
+<div id="furnaceOverlay">
+  <div class="panelBox">
+    <h2>熔炉（烧炼）</h2>
+    <div class="furnRow">
+      <div class="furnCol">
+        <div id="fIn"></div>
+        <div id="flame"></div>
+        <div id="fFuel"></div>
+      </div>
+      <div class="furnMid"><span class="arrowBase">➔</span><span id="arrow"><span id="arrowFill">➔</span></span></div>
+      <div id="fOut"></div>
+    </div>
+    <div class="furnHint">上格原料 · 下格燃料（煤烧 8 件 / 原木 4 件 / 木板 1 件）· 右格输出 · 每件 10 秒</div>
+    <div id="fInv"></div>
+    <div id="fHot"></div>
+    <button id="furnaceCloseBtn">关闭熔炉</button>
+  </div>
+</div>
+<div id="chestOverlay">
+  <div class="panelBox">
+    <h2>箱子</h2>
+    <div id="chestGrid"></div>
+    <div id="chestInv"></div>
+    <div id="chestHot"></div>
+    <button id="chestCloseBtn">关闭箱子</button>
+  </div>
+</div>
+<div id="recipeOverlay">
+  <div class="panelBox">
+    <h2>配方查询（只读，不读写背包）</h2>
+    <div id="recipeList"></div>
+    <div id="recipeDetail"><div id="recipeGrid"></div><div id="recipeInfo"></div></div>
+    <button id="recipeCloseBtn">关闭</button>
+  </div>
+</div>
+<div id="cursorItem"></div>
+<div id="itemTip"></div>
+
+<div id="overlay">
+  <div id="ovTitle">MINICRAFT</div>
+  <button id="startBtn">开始游戏</button>
+  <div class="btnRow">
+    <button id="saveBtn">存档到文件 Ctrl+S</button>
+    <button id="loadBtn">读取存档文件 Ctrl+L</button>
+    <button id="dayBtn">切换昼夜 T</button>
+    <button id="achBtn">成就 L</button>
+    <button id="statsBtn">统计</button>
+    <button id="settingsBtn">设置</button>
+    <button id="resetBtn">重置游戏</button>
+  </div>
+  <div id="saveRow"><span id="saveLabel">存档名</span><input id="saveNameInput" placeholder="留空自动 save1.json、save2.json …（可手动命名）" spellcheck="false" autocomplete="off"></div>
+  <div id="creativeRow"><span id="modeLabel">游戏模式</span>
+    <button id="modeSurvival" class="modeBtn">生存模式</button>
+    <button id="modeCreative" class="modeBtn">创造模式</button>
+  </div>
+  <div id="modeDesc">生存：采集 · 合成 · 饥饿与伤害 · 创造：无限方块 · 飞行 · 不受伤害（两种模式互斥，只能选一个）</div>
+  <div id="weatherRow" style="display:flex;align-items:center;gap:8px;font-size:13px;opacity:.9;margin-top:6px;"><span>天气</span>
+    <button id="weatherClear" class="modeBtn active">晴天</button>
+    <button id="weatherRain" class="modeBtn">雨天</button>
+    <button id="weatherStorm" class="modeBtn">雷暴</button>
+  </div>
+  <div id="timeRow"><span id="timeLabel">时间 03:00</span><input id="timeSlider" type="range" min="0" max="23999" step="50" value="3000"></div>
+  <div id="saveStatus"></div>
+  <div id="buildStamp">构建 r180 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
+  <div class="keys">
+    <b>移动</b> WASD（双击 W 疾跑，飞行中也可疾跑 · 按住 Ctrl 潜行：慢走且不会从方块边缘掉落） · <b>跳跃</b> Space（水中按住上浮，可按空格跨步上岸） · <b>飞行</b> 双击 Space 切换（仅创造模式）<br>
+    <b>破坏</b> 鼠标左键（对生物 = 攻击） · <b>放置</b> 鼠标右键（门 = 开/关；手持食物 = 吃） · <b>快捷栏</b> 1–9 / 滚轮 / 点击槽位<br>
+    <b>背包</b> E（左键整组拿放、右键拿一半/放一个、拖拽均分、Shift 快捷栏↔主背包、点窗口外丢弃；创造模式顶部面板点一下获取一组） · <b>丢弃</b> Q 丢 1 个 / Ctrl+Q 整组 · <b>昼夜</b> T · <b>暂停</b> Esc<br>
+    <b>合成</b> 2×2：原木×4→木板×4 · 木板×3→门 · 木板×2→半砖×6 · 木板×4→楼梯×4 · 木板×3+原木→栅栏×3 · 石头×4→石砖 · 煤矿石+木板→火把×4 · 铁锭×2 斜对→剪刀 · 铁锭+燧石→打火石 · 8 金锭围苹果→金苹果 · 雪块→雪层×4<br>
+    <b>光照</b> 火把/荧石会照亮周围方块（随距离衰减） · <b>音效</b> 破坏/放置/脚步/UI 均有声音<br>
+    <b>调试</b> F3 显示坐标/群系/朝向等信息 · <b>截图</b> F2（保存 PNG） · <b>全屏</b> F11 · <b>缩放视野</b> 按住 C · <b>音量/灵敏度/视野/渲染距离</b> 暂停菜单 → 设置<br>
+    <b>成就</b> L 打开成就面板（达成时顶部弹提示） · <b>统计</b> 暂停菜单 → 统计（行走距离/击杀/天数等）
+  </div>
+</div>
+<div id="hurtFlash"></div>
+<div id="deathFlash"></div>
+<div id="sleepFade"></div>
+<div id="weatherTint"></div>
+<div id="uwOverlay"></div>
+<pre id="debugPanel"></pre>
+<div id="achToast"><div id="achToastTitle"></div><div id="achToastDesc"></div></div>
+<div id="achPanel">
+  <div id="achBox">
+    <div id="achHead"><b>成就</b><span id="achCount"></span><button id="achCloseBtn">关闭 Esc</button></div>
+    <div id="achList"></div>
+  </div>
+</div>
+<div id="settingsPanel">
+  <div class="setBox">
+    <h3>设置</h3>
+    <div class="setSec">基础</div>
+    <div class="setRow"><label>鼠标灵敏度</label><input type="range" id="setSens" min="0.4" max="2.5" step="0.1"><span class="setVal" id="setSensVal"></span></div>
+    <div class="setRow"><label>视野 FOV</label><input type="range" id="setFov" min="60" max="100" step="1"><span class="setVal" id="setFovVal"></span></div>
+    <div class="setRow"><label>音量</label><input type="range" id="setVol" min="0" max="1" step="0.05"><span class="setVal" id="setVolVal"></span></div>
+    <div class="setSec">性能</div>
+    <div class="setRow"><label>渲染距离</label><input type="range" id="setDist" min="3" max="7" step="1"><span class="setVal" id="setDistVal"></span></div>
+    <div class="setHint">能看到多远的区块；越远越吃 CPU/显卡，卡顿时先调低</div>
+    <div class="setRow"><label>分辨率</label><input type="range" id="setRes" min="0.5" max="1.5" step="0.05"><span class="setVal" id="setResVal"></span></div>
+    <div class="setHint">渲染分辨率缩放；集显/轻薄本调低（如 70%）可大幅降片元量、最见效</div>
+    <div class="setRow"><label>云</label><input type="checkbox" id="setClouds"><span class="setVal">开关</span></div>
+    <div class="setHint">关掉省一批半透明云面的绘制</div>
+    <div class="setRow"><label>降水粒子</label><input type="checkbox" id="setParticles"><span class="setVal">开关</span></div>
+    <div class="setHint">关掉省雨/雪粒子的每帧顶点更新（雨天/雪原更明显）</div>
+    <div class="setRow"><label>流式加载/帧</label><input type="range" id="setGen" min="1" max="6" step="1"><span class="setVal" id="setGenVal"></span></div>
+    <div class="setHint">每帧最多生成几个新区块；调低移动时更流畅、但远处填充更慢</div>
+    <div class="setSec">其它</div>
+    <div class="setRow"><label>受击震动</label><input type="checkbox" id="setShake"><span class="setVal">开关</span></div>
+    <div class="setRow"><label>失焦自动暂停</label><input type="checkbox" id="setAutopause"><span class="setVal">开关</span></div>
+    <button class="setClose" id="settingsCloseBtn">关闭 Esc</button>
+  </div>
+</div>
+<div id="statsPanel">
+  <div class="setBox">
+    <h3>统计</h3>
+    <pre id="statsBody"></pre>
+    <button class="setClose" id="statsCloseBtn">关闭 Esc</button>
+  </div>
+</div>
+<div id="lightningFlash"></div>
+<div id="deathOverlay">
+  <div id="deathBox">
+    <h2>你死了！</h2>
+    <p>背包里的物品全部撒在了死亡点，走近即可拾回</p>
+    <button id="respawnBtn">重生</button>
+  </div>
+</div>
+<div id="fatal"></div>
+
+<script src="three.min.js"></script>
+<script>if (!window.THREE) document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"><\/scr' + 'ipt>');</script>
+<script src="textures.js"></script>
+<script src="terrainWorker.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

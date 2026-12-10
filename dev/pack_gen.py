@@ -1,0 +1,402 @@
+# -*- coding: utf-8 -*-
+"""从原版材质包_1.12.2.zip 生成 minecraft/textures.js（PACK_TEX：tile 下标 → data URI）
+预处理：草顶/杂草灰度染色、草侧檐部绿色重映射、树叶/水/冰/门透明像素压平、床毯/床脚裁剪。
+另生成拼图预览 %TEMP%\\mc_preview_atlas_pack.png 供视觉核对。"""
+import base64, io, os, zipfile
+from PIL import Image
+
+ZIP = r'C:\Users\26585\Desktop\原版材质包_1.12.2.zip'
+WS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT_JS = os.path.join(WS, 'textures.js')
+TMP = os.environ['TEMP']
+
+# tile 下标 → (zip 内路径, 处理指令)
+# 处理: None=原样 / ('tint',(r,g,b))=低饱和灰按亮度乘色 / ('green',)=草侧绿像素重映射
+#       ('flatten',)=透明像素压平到不透明中位色 / ('crop',(x0,y0,x1,y1)) 先裁剪再按上述处理
+MAP = {
+    0:  ('blocks/grass_top.png', 'tint', (150, 210, 90)),
+    1:  ('blocks/grass_side.png', 'green', None),
+    2:  ('blocks/dirt.png', None, None),
+    3:  ('blocks/stone.png', None, None),
+    4:  ('blocks/cobblestone.png', None, None),
+    5:  ('blocks/sand.png', 'soft', 0.7),
+    6:  ('blocks/planks_oak.png', None, None),
+    7:  ('blocks/log_oak.png', None, None),
+    8:  ('blocks/log_oak_top.png', None, None),
+    9:  ('blocks/leaves_oak.png', 'leafproc', (90, 148, 64)),
+    10: ('blocks/glass.png', None, None),
+    11: ('blocks/brick.png', None, None),
+    12: ('blocks/water_still.png', 'crop0', None),
+    13: ('blocks/bedrock.png', None, None),
+    14: ('blocks/stonebrick.png', None, None),
+    15: ('blocks/gravel.png', None, None),
+    16: ('blocks/snow.png', None, None),
+    17: ('blocks/obsidian.png', None, None),
+    # 18 荧石：程序化原版式斑驳（makeTile case 18），不用包图
+    19: ('blocks/sandstone_normal.png', None, None),
+    20: ('blocks/coal_ore.png', None, None),
+    21: ('blocks/iron_ore.png', None, None),
+    22: ('blocks/log_birch.png', 'soft', 0.5),
+    23: ('blocks/log_birch_top.png', None, None),
+    24: ('blocks/leaves_birch.png', 'leafproc', (126, 174, 82)),
+    25: ('blocks/log_spruce.png', None, None),
+    26: ('blocks/log_spruce_top.png', None, None),
+    27: ('blocks/leaves_spruce.png', 'leafproc', (70, 112, 62)),
+    28: ('items/apple.png', None, None),
+    29: ('items/porkchop_raw.png', None, None),
+    30: ('blocks/torch_on.png', None, None),
+    31: ('blocks/door_wood_lower.png', 'flatten', None),
+    33: ('blocks/wool_colored_white.png', None, None),
+    34: ('items/beef_raw.png', None, None),
+    35: ('items/mutton_raw.png', None, None),
+    38: ('blocks/crafting_table_top.png', None, None),
+    39: ('blocks/crafting_table_side.png', None, None),
+    40: ('blocks/furnace_side.png', None, None),
+    41: ('blocks/furnace_front_off.png', None, None),
+    42: ('blocks/furnace_front_on.png', None, None),
+    45: ('blocks/gold_ore.png', None, None),
+    46: ('blocks/redstone_ore.png', None, None),
+    47: ('blocks/diamond_ore.png', None, None),
+    48: ('items/stick.png', None, None),
+    49: ('items/coal.png', None, None),
+    52: ('items/iron_ingot.png', None, None),
+    53: ('items/gold_ingot.png', None, None),
+    54: ('items/diamond.png', None, None),
+    55: ('items/redstone_dust.png', None, None),
+    56: ('items/leather.png', None, None),
+    57: ('items/chicken_raw.png', None, None),
+    58: ('items/porkchop_cooked.png', None, None),
+    59: ('items/beef_cooked.png', None, None),
+    60: ('items/chicken_cooked.png', None, None),
+    61: ('items/wood_pickaxe.png', None, None),
+    62: ('items/stone_pickaxe.png', None, None),
+    63: ('items/iron_pickaxe.png', None, None),
+    64: ('items/diamond_pickaxe.png', None, None),
+    65: ('items/wood_axe.png', None, None),
+    66: ('items/stone_axe.png', None, None),
+    67: ('items/iron_axe.png', None, None),
+    68: ('items/diamond_axe.png', None, None),
+    69: ('items/wood_shovel.png', None, None),
+    70: ('items/stone_shovel.png', None, None),
+    71: ('items/iron_shovel.png', None, None),
+    72: ('items/diamond_shovel.png', None, None),
+    73: ('items/wood_sword.png', None, None),
+    74: ('items/stone_sword.png', None, None),
+    75: ('items/iron_sword.png', None, None),
+    76: ('items/diamond_sword.png', None, None),
+    77: ('items/leather_helmet.png', 'debg', (154, 110, 64)),
+    78: ('items/iron_helmet.png', None, None),
+    79: ('items/diamond_helmet.png', None, None),
+    80: ('items/leather_chestplate.png', 'debg', (154, 110, 64)),
+    81: ('items/iron_chestplate.png', None, None),
+    82: ('items/diamond_chestplate.png', None, None),
+    83: ('items/leather_leggings.png', 'debg', (154, 110, 64)),
+    84: ('items/iron_leggings.png', None, None),
+    85: ('items/diamond_leggings.png', None, None),
+    86: ('items/leather_boots.png', 'debg', (154, 110, 64)),
+    87: ('items/iron_boots.png', None, None),
+    88: ('items/diamond_boots.png', None, None),
+    89: ('blocks/sandstone_top.png', None, None),
+    90: ('blocks/sandstone_bottom.png', None, None),
+    91: ('blocks/door_wood_upper.png', None, None),
+    99: ('items/mutton_cooked.png', None, None),
+    100: ('items/rotten_flesh.png', None, None),
+    101: ('items/feather.png', None, None),
+
+    104: ('entity/bed/red.png', 'cropfl', (32, 0, 48, 16)),
+    105: ('blocks/tallgrass.png', 'tintn', (119, 171, 47)),
+    106: ('blocks/flower_rose.png', None, None),
+    107: ('blocks/flower_dandelion.png', None, None),
+    108: ('blocks/cactus_side.png', 'tintfl', (126, 166, 66)),
+    110: ('items/seeds_wheat.png', None, None),
+    124: ('blocks/door_wood_lower.png', 'croprs', (0, 0, 4, 16)),   # 门侧边：门纹理左缘 4px 竖纹放大（不再用正面纹理压扁）
+    125: ('items/door_wood.png', None, None),                        # 门物品图标（原版）
+
+    127: ('entity/bed/red.png', 'cropfl', (0, 38, 16, 54)),          # 床侧面：毯面侧带 16×16（不再压扁顶视图）
+    111: ('blocks/snow.png', None, None),
+    113: ('blocks/snow.png', None, None),
+    114: ('blocks/ice.png', 'flatten', None),
+    115: ('items/flint.png', None, None),
+    116: ('items/apple_golden.png', None, None),
+    117: ('items/flint_and_steel.png', None, None),
+    118: ('items/shears.png', None, None),
+    122: ('blocks/furnace_top.png', None, None),
+}
+
+def median_opaque(px):
+    rs, gs, bs = [], [], []
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a >= 250: rs.append(r); gs.append(g); bs.append(b)
+    if not rs: return (120, 90, 50)
+    rs.sort(); gs.sort(); bs.sort()
+    return (rs[len(rs) // 2], gs[len(gs) // 2], bs[len(bs) // 2])
+
+def tint_gray(im, col):
+    px = im.load()
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a == 0: continue
+            sat = max(r, g, b) - min(r, g, b)
+            if sat <= 16:
+                lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+                px[x, y] = (min(255, round(col[0] * lum)), min(255, round(col[1] * lum)), min(255, round(col[2] * lum)), a)
+    return im
+
+def tint_norm(im, col):
+    """按图内 p95 亮度归一化染色（灰度贴图利用率更高，颜色更鲜亮）"""
+    px = im.load()
+    vis = []
+    lums = []
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a == 0: continue
+            sat = max(r, g, b) - min(r, g, b)
+            if sat <= 16:
+                vis.append((x, y))
+                lums.append(0.299 * r + 0.587 * g + 0.114 * b)
+    if not vis: return im
+    ref = sorted(lums)[max(0, int(len(lums) * 0.95) - 1)] or 1
+    for x, y in vis:
+        r, g, b, a = px[x, y]
+        lum = 0.299 * r + 0.587 * g + 0.114 * b
+        px[x, y] = (min(255, round(col[0] * lum / ref)), min(255, round(col[1] * lum / ref)), min(255, round(col[2] * lum / ref)), a)
+    return im
+
+def soften(im, k=0.55):
+    """对比度软化：向可见像素均值收敛（白桦树皮的黑色斑纹太花时用）"""
+    px = im.load()
+    vis = [px[x, y] for y in range(im.height) for x in range(im.width) if px[x, y][3] > 0]
+    if not vis: return im
+    m = tuple(sum(c[i] for c in vis) / len(vis) for i in range(3))
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a == 0: continue
+            px[x, y] = (round(m[0] + (r - m[0]) * k), round(m[1] + (g - m[1]) * k), round(m[2] + (b - m[2]) * k), a)
+    return im
+
+def lift(im, gamma=1.22):
+    """整体提亮（gamma 抬升中间调）：材质包原图偏暗、颜色偏深"""
+    px = im.load()
+    inv = 1.0 / gamma
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            px[x, y] = (round(255 * (r / 255) ** inv), round(255 * (g / 255) ** inv), round(255 * (b / 255) ** inv), a)
+    return im
+
+def green_remap(im):
+    px = im.load()
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a == 0: continue
+            if g > r and g > b and g > 60:
+                lum = (0.3 * r + 0.6 * g + 0.1 * b) / 136.0
+                px[x, y] = (min(255, round(132 * lum)), min(255, round(206 * lum)), min(255, round(70 * lum)), a)
+            else:
+                # 草侧泥土部分提亮（之前太暗沉）
+                px[x, y] = (min(255, round(r * 1.32)), min(255, round(g * 1.32)), min(255, round(b * 1.32)), a)
+    return im
+
+def leaves_fill(im, col):
+    """染色归一后按确定性哈希填掉 ~86% 的孔洞（原版树叶孔洞集中且只占一两成，太多会像透视）"""
+    im = tint_norm(im, col)
+    px = im.load()
+    vis = [px[x, y] for y in range(16) for x in range(16) if px[x, y][3] > 0]
+    if not vis: return im
+    m = tuple(round(sum(c[i] for c in vis) / len(vis)) for i in range(3))
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                h = (x * 73856093) ^ (y * 19349663)
+                if h % 100 >= 14:
+                    px[x, y] = (m[0], m[1], m[2], 255)
+    return im
+
+def scale_px(im, f):
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            px[x, y] = (min(255, round(r * f)), min(255, round(g * f)), min(255, round(b * f)), a)
+    return im
+
+# 逐 tile 追加提亮（全局 lift 之后仍偏暗的：草/石类/矿石/黑曜石）与压暗（雪原过曝）
+EXTRA_GAMMA = {0: 1.16, 1: 1.10, 3: 1.12, 4: 1.10, 13: 1.08, 14: 1.08, 15: 1.06,
+               17: 1.55, 20: 1.12, 21: 1.12, 34: 1.12, 35: 1.12, 36: 1.12,
+               45: 1.10, 46: 1.10, 47: 1.10, 102: 1.35, 104: 1.15, 108: 1.2, 1: 1.16}
+FORCE_OPAQUE = {108}   # 仙人掌贴图强制不透明（alphaTest 孔洞会造成「透视」）
+DARK_SCALE = {16: 0.86, 111: 0.86, 113: 0.86}
+
+def flatten(im):
+    px = im.load()
+    w, h = im.size
+    has_t = any(px[x, y][3] < 255 for y in range(h) for x in range(w))
+    if not has_t: return im, False
+    bg = median_opaque(px)
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 255:
+                t = a / 255.0
+                px[x, y] = (round(r * t + bg[0] * (1 - t)), round(g * t + bg[1] * (1 - t)), round(b * t + bg[2] * (1 - t)), 255)
+    return im, True
+
+def debg(im):
+    # 物品图标去底：从四角洪水填充把背景透明化，剩余精灵像素强制不透明（原版图标样式）
+    from collections import deque
+    px = im.load(); w, h = im.size
+    q = deque(); seen = set()
+    for sx, sy in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]:
+        if px[sx, sy][3] > 0 and (sx, sy) not in seen:
+            seen.add((sx, sy)); q.append((sx, sy))
+    while q:
+        x, y = q.popleft(); px[x, y] = (0, 0, 0, 0)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in seen and px[nx, ny][3] > 0:
+                seen.add((nx, ny)); q.append((nx, ny))
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 0: px[x, y] = (r, g, b, 255)
+    return im
+
+def leafproc(im, arg):
+    # 不透明密叶贴图（程序化板式：基色噪点 + 暗叶簇 + 亮叶像素，无孔洞、不发黑）
+    import random as _r
+    _r.seed(arg[0] * 7 + arg[1] * 3 + 13)
+    out = Image.new('RGBA', (16, 16))
+    p = out.load()
+    for y in range(16):
+        for x in range(16):
+            r = _r.random()
+            if r < 0.16:
+                c = (arg[0] - 22, arg[1] - 30, arg[2] - 18)     # 暗叶簇
+            elif r < 0.30:
+                c = (arg[0] + 16, arg[1] + 20, arg[2] + 12)     # 亮叶
+            elif r < 0.38:
+                c = (arg[0] - 8, arg[1] - 10, arg[2] - 6)
+            else:
+                c = arg
+            p[x, y] = (c[0], c[1], c[2], 255)
+    return out
+
+zf = zipfile.ZipFile(ZIP)
+entries = {e.filename: e for e in zf.infolist()}
+
+out = {}
+flattened, missing = [], []
+tiles = []
+for tile, (path, op, arg) in sorted(MAP.items()):
+    full = 'assets/minecraft/textures/' + path
+    if full not in entries:
+        missing.append((tile, path)); continue
+    im = Image.open(io.BytesIO(zf.read(full))).convert('RGBA')
+    note = ''
+    if op == 'crop':
+        im = im.crop(arg); note = 'crop%s' % (arg,)
+    elif op == 'cropfl':
+        im = im.crop(arg); note = 'crop%s+flatten' % (arg,)
+    elif op == 'crop0':
+        im = im.crop((0, 0, 16, 16)); note = 'first-frame'
+    if op == 'tint':
+        im = tint_gray(im, arg); note += ' tint%s' % (arg,)
+    elif op == 'green':
+        im = green_remap(im); note += ' green-remap'
+    elif op == 'flatten':
+        im, did = flatten(im)
+        if did: note += ' flattened'; flattened.append(tile)
+    elif op == 'cropfl':
+        im, did = flatten(im)
+        if did: flattened.append(tile)
+    elif op == 'soft':
+        im = soften(im, arg or 0.55); note += ' soft'
+    elif op == 'tintn':
+        im = tint_norm(im, arg); note += ' tint-norm'
+    elif op == 'tintnfl':
+        im = tint_norm(im, arg)
+        im, did = flatten(im)
+        if did: flattened.append(tile)
+        note += ' tint-norm+flatten'
+    elif op == 'tintfl':
+        im = tint_gray(im, arg)
+        im, did = flatten(im)
+        if did: flattened.append(tile)
+        note += ' tint+flatten'
+    elif op == 'leaves':
+        im = leaves_fill(im, arg); note += ' leaves-fill'
+    elif op == 'leafproc':
+        im = leafproc(im, arg); note += ' leaf-proc'
+    elif op == 'croprs':
+        im = im.crop(arg).resize((16, 16), Image.NEAREST); note += ' crop-resize'
+    elif op == 'bedicon':
+        src = im.crop(arg).transpose(Image.ROTATE_90).resize((16, 8), Image.NEAREST)
+        base = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+        base.paste(src, (0, 4), src)
+        im = base; note += ' bed-icon'
+    elif op == 'debg':
+        im = tint_norm(im, arg)
+        im = debg(im); note += ' tint+debg'
+    if tile in FORCE_OPAQUE:
+        _p = im.load()
+        for _y in range(im.height):
+            for _x in range(im.width):
+                _r, _g, _b, _a = _p[_x, _y]
+                _p[_x, _y] = (_r, _g, _b, 255)
+    im = lift(im)   # 所有贴图统一提亮（材质包原图偏暗）
+    if tile in EXTRA_GAMMA:
+        im = lift(im, EXTRA_GAMMA[tile])
+    if tile in DARK_SCALE:
+        im = scale_px(im, DARK_SCALE[tile])
+    buf = io.BytesIO(); im.save(buf, 'PNG')
+    uri = 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+    out[tile] = uri
+    tiles.append((tile, im.copy(), note))
+
+# 123：自绘玻璃（原版风格：1px 外框 + 2px 斜高光 + 中心全透明，边框不叠内圈避免显厚）
+_g = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
+_gp = _g.load()
+for _i in range(16):
+    _gp[_i, 0] = (234, 244, 246, 255)      # 上边亮
+    _gp[0, _i] = (234, 244, 246, 255)      # 左边亮
+    _gp[_i, 15] = (188, 210, 216, 255)     # 下边暗（立体）
+    _gp[15, _i] = (188, 210, 216, 255)     # 右边暗
+for _i in range(2):   # 斜向高光：每条 2px（原版玻璃反光尺度）
+    _gp[4 + _i, 4 + _i] = (226, 240, 244, 230)
+    _gp[9 + _i, 9 + _i] = (226, 240, 244, 200)
+_buf = io.BytesIO(); _g.save(_buf, 'PNG')
+out[123] = 'data:image/png;base64,' + base64.b64encode(_buf.getvalue()).decode()
+tiles.append((123, _g.copy(), 'procedural-glass'))
+
+# 写 textures.js
+lines = ['// 由 dev/pack_gen.py 从 原版材质包_1.12.2.zip（Mojang 官方 1.12.2 贴图）生成——请勿手改。',
+         '// PACK_TEX：图集 tile 下标 → data URI；game.js 在程序化图集之上叠加这些原版贴图。',
+         'const PACK_TEX = {']
+for tile, uri in sorted(out.items()):
+    lines.append('%d: "%s",' % (tile, uri))
+lines.append('};')
+with open(OUT_JS, 'w', encoding='utf-8') as f:
+    f.write('\n'.join(lines) + '\n')
+print('written %s: %d tiles, %d bytes' % (OUT_JS, len(out), os.path.getsize(OUT_JS)))
+print('flattened tiles:', flattened)
+if missing: print('MISSING:', missing)
+
+# 拼图预览（每行 12 个、4x、带下标）
+cols = 12; scale = 4
+rows = (len(tiles) + cols - 1) // cols
+sheet = Image.new('RGBA', (cols * 16 * scale, rows * (16 * scale + 12)), (40, 40, 40, 255))
+from PIL import ImageDraw
+d = ImageDraw.Draw(sheet)
+for idx, (tile, im, note) in enumerate(tiles):
+    sx, sy = (idx % cols) * 16 * scale, (idx // cols) * (16 * scale + 12)
+    sheet.paste(im.resize((16 * scale, 16 * scale), Image.NEAREST), (sx, sy + 12))
+    d.text((sx + 2, sy + 1), str(tile), fill=(255, 255, 0, 255))
+sheet.save(os.path.join(TMP, 'mc_preview_atlas_pack.png'))
+print('preview saved:', os.path.join(TMP, 'mc_preview_atlas_pack.png'), 'order:', [t for t, _, _ in tiles])

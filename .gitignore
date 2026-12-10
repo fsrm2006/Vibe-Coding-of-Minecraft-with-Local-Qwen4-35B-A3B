@@ -1,0 +1,15 @@
+# OS / 编辑器
+Thumbs.db
+.DS_Store
+*.swp
+*~
+
+# 临时输出
+*.tmp
+*.log
+%TEMP%/*
+mc_preview_atlas_pack.png
+
+# 存档导出（本地游戏数据，不入仓库）
+save/
+*.save.json
