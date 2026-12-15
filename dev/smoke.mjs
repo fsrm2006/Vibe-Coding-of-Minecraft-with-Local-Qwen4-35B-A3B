@@ -2413,6 +2413,7 @@ async function run() {
   }
   mc.pos.set(px + 0.5, ph + 1, pz + 0.5); mc.vel.set(0, 0, 0); pump(1);
   for (let i = 0; i < 900 && mc.mobsRef().length === 0; i++) pump(1);   // r183：白天动物刷新是概率事件（每 tick 4 次落点尝试），逐帧补泵到刷出为止（上限 900 帧），消除随机 flake
+  pump(5);                                                               // r190：刷出当帧 pos 还悬在出生点（重力未结算）→ 补泵几帧让落地结算完成，消除偶发「悬空」假失败
   const mobBad = mc.mobsRef().filter(m => {
     if (m.vel.y < -0.2) return false;                       // 正在下落（第一帧重力 vel.y≈-0.38），不算悬空异常
     const cy = Math.floor(m.pos.y - 0.05);
@@ -2609,7 +2610,8 @@ async function run() {
     mc.ensureChunks(mc.pos.x, mc.pos.z, false);          // immediate=false：只有近处即时生成，远处排队
     const genMs = performance.now() - t0;
     if (mc.genCount() === 0) throw new Error(`远处区块应排队而不是即时生成（队列 0，用时 ${genMs.toFixed(1)}ms）`);
-    pump(40);                                            // 主循环每帧最多生成 3 个
+    // 主循环每帧最多生成 3 个，且生成受每帧时间闸限制（真实时间，机器负载影响吞吐）→ 泵到队列补全为止，避免偶发少 1 区块的假失败
+    for (let w = 0; w < 60 && mc.chunkKeys().length !== (2 * mc.VIEW + 1) ** 2; w++) pump(10);
     if (mc.chunkKeys().length !== (2 * mc.VIEW + 1) ** 2) throw new Error(`排队生成未补全区块：${mc.chunkKeys().length}`);
     const fx = Math.floor(mc.pos.x / mc.CS) + mc.VIEW, fz = Math.floor(mc.pos.z / mc.CS);
     const raw = mc.chunkRaw(fx, fz);
@@ -3696,6 +3698,9 @@ async function run() {
   pump(60);
   if (mc.get(tx, fy + 1, tz + 6) !== mc.WATER) throw new Error('下落水柱未补下方格');
   if (mc.get(tx + 1, fy, tz + 6) !== mc.WATER) throw new Error('下落水底部未水平铺水');
+  // r190 copy 模型：水源正下方应出现 7 级落水（自身保留）；半空中水平铺出的水格下方悬空时会向下滴落（原版式），故不对侧向格做「必须为空」的强断言
+  if (mc.get(tx, fy + 1, tz + 6) !== mc.WATER || mc.getMeta(tx, fy + 1, tz + 6) !== 7) throw new Error('r190：落水格应为 7 级水：=' + mc.get(tx, fy + 1, tz + 6) + '/' + mc.getMeta(tx, fy + 1, tz + 6));
+  if (mc.get(tx, fy + 2, tz + 6) !== mc.WATER || mc.getMeta(tx, fy + 2, tz + 6) !== 0) throw new Error('r190：copy 模型下水源格应保留：=' + mc.get(tx, fy + 2, tz + 6));
   // 断源消亡（原版语义）：挖掉水源本体 → 整条水平流 + 落水柱逐级衰变消亡（半路挖断会被上游回灌重铺，故原版以断源为准）
   mc.setBlock(tx, fy, tz, 0, 0);
   mc.setBlock(tx, fy + 4, tz + 6, 0, 0); mc.setBlock(tx, fy + 3, tz + 6, 0, 0); mc.setBlock(tx, fy + 2, tz + 6, 0, 0);
@@ -3711,6 +3716,70 @@ async function run() {
   }
   pump(4);
   console.log('ASSERT r189 water: 水平 7 格衰减(7→1)/最大流距/垂直下落/断源消亡/队列收敛 ✓');
+}
+
+// ---- r190：桶交互（空桶舀水换水桶 / 水桶右键放水源换空桶） ----
+{
+  const bx = px - 26, bz = pz - 26;
+  const y0 = mc.surfaceHeightRef(bx, bz);
+  mc.pos.set(bx + 0.5, y0 + 1, bz + 0.5); mc.vel.set(0, 0, 0);
+  mc.setYaw(0); mc.setPitch(0); pump(1);                              // r190：先传送泵帧让区块流式加载，否则 setBlock 落在未加载区块上是空操作
+  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+    mc.setBlock(bx + dx, y0, bz + dz, 1, 0);
+    for (let dy = 1; dy <= 4; dy++) mc.setBlock(bx + dx, y0 + dy, bz + dz, 0, 0);
+  }
+  pump(1);
+  mc.setBlock(bx, y0 + 2, bz - 2, mc.WATER, 0);                       // 视线正前方 2 格的眼高水格
+  mc.hotbarRef().fill(null); mc.hotbarRef()[0] = { id: 136, count: 1 }; mc.selectSlot(0);
+  elements.game.handlers.mousedown(mk({ button: 2 }));                // 空桶右键 → 舀水
+  if (mc.get(bx, y0 + 2, bz - 2) !== 0) throw new Error('r190：空桶右键未舀走水：=' + mc.get(bx, y0 + 2, bz - 2));
+  if (!mc.hotbarRef()[0] || mc.hotbarRef()[0].id !== 137) throw new Error('r190：舀水后未换成水桶：' + JSON.stringify(mc.hotbarRef()[0]));
+  mc.setPitch(-0.5); pump(1);
+  elements.game.handlers.mousedown(mk({ button: 2 }));                // 水桶右键贴地放置 → 水源
+  if (mc.get(bx, y0 + 1, bz - 3) !== mc.WATER) throw new Error('r190：水桶未放置水源：=' + mc.get(bx, y0 + 1, bz - 3) + ' ray=' + JSON.stringify(mc.ray()) + ' held=' + JSON.stringify(mc.hotbarRef()[0]));
+  if (!mc.hotbarRef()[0] || mc.hotbarRef()[0].id !== 136) throw new Error('r190：放置后未换回空桶：' + JSON.stringify(mc.hotbarRef()[0]));
+  mc.setBlock(bx, y0 + 1, bz - 3, 0, 0);
+  mc.hotbarRef().fill(null);
+  for (let w = 0; w < 6 && mc.waterActiveRef().size > 0; w++) pump(30);   // 放置的水源已挖掉 → 衰变链收敛后再进下一测试
+  console.log('ASSERT r190 bucket: 空桶舀水/水桶放置水源 ✓');
+}
+
+// ---- r190：梯子攀爬物理（Space 爬升 / 破梯坠落 / 爬梯不累计摔落高度） ----
+{
+  const wx = px + 30, wz = pz + 30;
+  const y0 = mc.surfaceHeightRef(wx, wz);
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+    mc.setBlock(wx + dx, y0, wz + dz, 1, 0);
+    for (let dy = 1; dy <= 7; dy++) mc.setBlock(wx + dx, y0 + dy, wz + dz, 0, 0);
+  }
+  for (let dy = 1; dy <= 5; dy++) { mc.setBlock(wx + 1, y0 + dy, wz, 2, 0); mc.setBlock(wx, y0 + dy, wz, 68, 1); }   // 墙在 +x → 梯子 meta=1
+  const h0 = mc.healthRef();
+  mc.pos.set(wx + 0.5, y0 + 1, wz + 0.5); mc.vel.set(0, 0, 0);
+  mc.keys.Space = true; pump(40); mc.keys.Space = false;
+  if (mc.pos.y < y0 + 2) throw new Error('r190：梯子未爬升：y=' + mc.pos.y.toFixed(2) + ' 期望≥' + (y0 + 2));
+  if (mc.healthRef() !== h0) throw new Error('r190：爬梯不应累计摔落高度（幻摔）');
+  mc.setBlock(wx, y0 + 1, wz, 0, 0); mc.setBlock(wx, y0 + 2, wz, 0, 0);   // 破掉脚下梯子 → 应坠落回地面
+  pump(60);
+  if (mc.pos.y > y0 + 1.3) throw new Error('r190：破梯后未坠落：y=' + mc.pos.y.toFixed(2));
+  for (let dy = 1; dy <= 5; dy++) { mc.setBlock(wx + 1, y0 + dy, wz, 0, 0); mc.setBlock(wx, y0 + dy, wz, 0, 0); }
+  console.log('ASSERT r190 ladder: 爬升/幻摔免疫/破梯坠落 ✓');
+}
+
+// ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----
+if (process.env.FUZZ === '1') {
+  let seed = 987654321; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const PAL = [1, 2, 3, 5, 9, 20, 25, 33, 49, 68];
+  for (let it = 0; it < 3000; it++) {
+    const x = Math.floor(rnd() * 64) - 32, z = Math.floor(rnd() * 64) - 32, y = 40 + Math.floor(rnd() * 30);
+    mc.setBlock(x, y, z, rnd() < 0.5 ? 0 : PAL[Math.floor(rnd() * PAL.length)], 0);   // setBlock 带水触发钩子，fuzz 才能压到水模拟
+    if (it % 150 === 0) { mc.pos.set(x + 0.5, y + 2, z + 0.5); mc.vel.set(0, 0, 0); }   // 随机传送制造交互场景
+    pump(2);
+    if (!Number.isFinite(mc.pos.x) || !Number.isFinite(mc.pos.y) || !Number.isFinite(mc.pos.z)) throw new Error(`fuzz：玩家坐标 NaN @${it}`);
+    if (mc.waterActiveRef().size > 6000) throw new Error(`fuzz：活跃水队列失控 ${mc.waterActiveRef().size} @${it}`);
+  }
+  for (let w = 0; w < 60 && mc.waterActiveRef().size > 0; w++) pump(30);   // 静置收敛：消亡链必须闭环
+  if (mc.waterActiveRef().size > 0) throw new Error(`fuzz：静置后水队列未收敛 q=${mc.waterActiveRef().size}`);
+  console.log('FUZZ OK: 3000 次随机操作无不变量破坏，静置后队列收敛 q=0');
 }
 
 console.log('PASS: no runtime errors, fps label =', elements.fps.textContent);

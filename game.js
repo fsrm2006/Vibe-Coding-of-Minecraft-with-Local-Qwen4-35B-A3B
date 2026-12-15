@@ -1691,6 +1691,7 @@ const uiSound = {
   pick: () => blip(820, 0.07, 'triangle', 0.05, 1040),
   drop: () => blip(430, 0.08, 'triangle', 0.05, 300),
   mob: () => blip(140, 0.3, 'sawtooth', 0.05, 90),
+  place: () => blip(520, 0.09, 'triangle', 0.05, 380),   // r190 bugfix：锄头右键/桶交互引用了未定义的 uiSound.place → TypeError；补上（方块放置音走 playPlace）
 };
 
 // ---------- 面与区块网格（逐面亮度 + 顶点 AO） ----------
@@ -4962,7 +4963,11 @@ function waterUpdate(x, y, z) {
   }
   if (lv === 0) return;   // 水源（海洋/湖/玩家源）永不消亡：原版语义，且避免天然水体被衰变链误删
   if (!sup) { waterRawSet(x, y, z, AIR, 0); return; }   // 消亡：邻格重新入队，衰变链继续
-  if (get(x, y - 1, z) === AIR && get(x, y + 1, z) !== WATER) { waterRawSet(x, y - 1, z, WATER, 7); waterRawSet(x, y, z, AIR, 0); return; }   // 下落优先：仅「上方无水」的悬空格整格下移（水柱保持连通不无限补给）
+  if (get(x, y - 1, z) === AIR) {   // r190：下落＝向下复制一格（自身保留，原版 copy 语义；旧「整格下移」模型会抽空自身、打断水平补给链）
+    waterRawSet(x, y - 1, z, WATER, 7);
+    if (get(x, y + 1, z) === WATER) return;   // 水柱中段（上方有水）只向下pour不水平铺（原版下落水不铺张）；水柱收敛由消亡链保证
+  }
+  if (get(x, y + 1, z) === WATER && get(x, y - 1, z) === WATER) return;   // r190：柱体/水下（上下皆水）只传导不水平铺张——否则水柱填充满下方后中段会漏铺成「空气中的水幕」
   if (lv > 1) for (const [dx, dz] of WATER_DIR4) if (get(x + dx, y, z + dz) === AIR) waterRawSet(x + dx, y, z + dz, WATER, lv - 1);
 }
 function updateWater() {
@@ -5233,6 +5238,16 @@ function applyPayload(p) {
       }
     }
   }
+  // r190：流动水（meta>0）不在存档触发集内（waterTouched 是运行期内存）→ 读档后按 meta 重新注入活跃队列，
+  // 否则读档前流动的水会「冻结」（不受支撑也不消亡、不铺张）。天然水体全是 meta=0 水源，不会被误注入。
+  waterTouched.clear();
+  for (const [k0, c0] of CHUNKS) {
+    const p0 = k0.split(','), cx0 = +p0[0], cz0 = +p0[1];
+    for (let i = 0; i < CLEN; i++) {
+      if (c0.blocks[i] === WATER && c0.meta[i] > 0) waterTouched.add(wkey(cx0 * CS + (i & 15), i >> 8, cz0 * CS + ((i >> 4) & 15)));
+    }
+  }
+  for (const k1 of waterTouched) { const p1 = k1.split(','); scheduleWater(+p1[0], +p1[1], +p1[2]); }
   pos.set(p.pos[0], p.pos[1], p.pos[2]); vel.set(0, 0, 0);
   supX = Math.floor(pos.x); supZ = Math.floor(pos.z); standY = pos.y;   // 读档后重置潜行支撑锚点
   yaw = p.yaw; pitch = p.pitch; fly = !!p.fly;
@@ -5353,6 +5368,36 @@ gameEl.addEventListener('mousedown', e => {
     if (hit && hit.id === 32) { openFurnace(hit.x, hit.y, hit.z); return; }     // 右键打开熔炉
     if (hit && hit.id === 33) { openChest(hit.x, hit.y, hit.z); return; }       // 右键打开箱子
     if (hit && hit.id === 37) { sleepAtBed(hit.x, hit.y, hit.z); return; }       // 右键床：夜晚睡觉并记录重生点
+    // r190：桶交互（原版语义补完——此前 136/137/138 只有名字和图标、没有任何处理器，是死物品）：
+    // 空桶右键舀水/岩浆：ray() 跳过水/岩浆（非固体），故用视线步进单独找液体格；舀满换成对应桶。
+    // 水/岩浆桶右键放置：目标格规则同 tryPlace（水面/花草替换或贴面邻格、不能放进自己身体）。
+    if (held && (held.id === 136 || held.id === 137 || held.id === 138)) {
+      if (held.id === 136) {
+        const dir = new V3(0, 0, -1).applyEuler(camera.rotation);
+        for (let t = 0.2; t <= 5; t += 0.1) {
+          const lx = Math.floor(camera.position.x + dir.x * t), ly = Math.floor(camera.position.y + dir.y * t), lz = Math.floor(camera.position.z + dir.z * t);
+          const lid = get(lx, ly, lz);
+          if (lid === WATER || lid === 50) {
+            setBlock(lx, ly, lz, AIR, 0);                       // setBlock 钩子自动标记水触发/消亡链
+            hotbar[slot] = { id: lid === WATER ? 137 : 138, count: 1 };
+            uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv();
+            return;
+          }
+          if (lid !== AIR && BLOCKS[lid] && isSolid(lid)) break;   // 被实体挡住 → 5 格内无液体
+        }
+      } else if (hit && hit.axis) {
+        let bx2, by2, bz2;
+        if (hit.id === WATER || hit.id === 38 || hit.id === 39 || hit.id === 40) { bx2 = hit.x; by2 = hit.y; bz2 = hit.z; }
+        else { bx2 = hit.x - hit.axis[0]; by2 = hit.y - hit.axis[1]; bz2 = hit.z - hit.axis[2]; }
+        const cur2 = get(bx2, by2, bz2);
+        if (cur2 !== AIR && cur2 !== WATER && cur2 !== 38 && cur2 !== 39 && cur2 !== 40) return;
+        if (bx2 < pos.x + PW && bx2 + 1 > pos.x - PW && by2 < pos.y + PH && by2 + 1 > pos.y && bz2 < pos.z + PW && bz2 + 1 > pos.z - PW) return;
+        setBlock(bx2, by2, bz2, held.id === 137 ? WATER : 50, 0);
+        hotbar[slot] = { id: 136, count: 1 };
+        uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv();
+        return;
+      }
+    }
     const ht2 = heldTool();
     if (ht2 && ht2.kind === 'hoe' && hit && (hit.id === 1 || hit.id === 2) && get(hit.x, hit.y + 1, hit.z) === AIR) {   // r171 锄头右键草/泥→耕地
       setBlock(hit.x, hit.y, hit.z, 45, 0); uiSound.place(); return;
