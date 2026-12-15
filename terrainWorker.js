@@ -8,7 +8,7 @@
 //   这是安全的——put() 只写本区块的格子，越界格的 peek 结果只影响「会被 put 忽略」的格，
 //   所以本区块的 blocks/meta 输出与主线程完全一致（矿脉/树/晶洞/岩浆的越界候选皆如此）。
 window.__terrainWorkerMain = function () {
-  const AIR = 0, WATER = 11, H = 96, CS = 16, WATER_LEVEL = 13;
+  const AIR = 0, WATER = 11, H = 96, CS = 16, WATER_LEVEL = 30;   // r186 同步主线程：海平面 30
   const CLEN = CS * CS * H;
   const cidx = (lx, y, lz) => lx + lz * CS + y * CS * CS;
   // ---------- 噪声（与 game.js 完全一致） ----------
@@ -65,23 +65,22 @@ window.__terrainWorkerMain = function () {
     const ridge = Math.pow(fbm(x * 0.045 + 40, z * 0.045 + 40), 1.7);
     const basin = basinAt(x, z);
     const t = tempAt(x, z);
-    let h = 8 + broad * 14 + detail * 5 + ridge * 13 + micro * 2.5;
-    const lakeH = WATER_LEVEL - 2 + basin * 6 + micro * 2;
+    let h = 30 + broad * 14 + detail * 5 + ridge * 13 + micro * 2.5;   // r186 同步主线程：地面基准 30
+    const lakeH = WATER_LEVEL - 1 + basin * 4 + micro * 1.5;   // r184 同步主线程：湖盆更浅
     const wDesert = smoothstep(clamp((0.40 - t) / 0.10, 0, 1));
     const wPlains = smoothstep(clamp(1 - Math.abs(t - 0.455) / 0.14, 0, 1));
     if (basin < 0.34) {
-      const k0 = clamp((0.34 - basin) / 0.22, 0, 1);
+      const k0 = clamp((0.34 - basin) / 0.32, 0, 1);   // r184 同步主线程：湖岸渐变更宽
       const k = smoothstep(k0) * (1 - wDesert * 0.9);
       h = h * (1 - k) + Math.min(h, lakeH) * k;
     }
-    if (wDesert > 0) h = h * (1 - wDesert) + (13 + (h - 13) * 0.12 + Math.pow(detail, 1.6) * 1.6) * wDesert;
-    if (wPlains > 0) h = h * (1 - wPlains) + (18 + (h - 18) * 0.28) * wPlains;
+    if (wDesert > 0) h = h * (1 - wDesert) + (33 + (h - 33) * 0.12 + Math.pow(detail, 1.6) * 1.6) * wDesert;   // r186 同步主线程
+    if (wPlains > 0) h = h * (1 - wPlains) + (36 + (h - 36) * 0.28) * wPlains;   // r186 同步主线程
     const dRiver = Math.abs(fbm(x * 0.009 + 500, z * 0.009 + 500) - 0.5);
-    const wRiver = smoothstep(clamp(1 - dRiver / 0.10, 0, 1)) * (1 - wDesert);
+    const wRiver = smoothstep(clamp(1 - dRiver / 0.14, 0, 1)) * (1 - wDesert);   // r184 同步主线程：河岸渐变更宽
     if (wRiver > 0) h = h * (1 - wRiver) + Math.min(h, WATER_LEVEL - 3 + micro * 1.5) * wRiver;
     return clamp(Math.floor(h), 1, H - 12);
   }
-  function canyonAt(x, z) { const d = Math.abs(fbm(x * 0.006 + 700, z * 0.006 + 700) - 0.5); return smoothstep(clamp(1 - d / 0.004, 0, 1)); }
   function biomeAt(x, z, h) {
     if (h <= WATER_LEVEL + 1) return 'shore';
     const t = tempAt(x, z);
@@ -142,25 +141,18 @@ window.__terrainWorkerMain = function () {
       const x = X0 + lx, z = Z0 + lz;
       const h = surfaceHeight(x, z);
       const bio = biomeAt(x, z, h);
-      const cw = canyonAt(x, z);
-      const cDepth = cw > 0.05 ? Math.floor(1 + 2 * cw) : 0;
       for (let y = 0; y <= h; y++) {
         let id;
         if (y === 0) id = 12;
-        else if (y === h) id = h >= 44 ? 15 : bio === 'desert' || bio === 'shore' ? 5 : bio === 'snow' ? 15 : h <= WATER_LEVEL ? 2 : 1;
-        else if (y > h - 4) id = bio === 'desert' ? (y > h - 2 ? 5 : 18) : h >= 40 ? 3 : 2;
+        else if (y === h) id = h >= 48 ? 15 : bio === 'desert' || bio === 'shore' ? 5 : bio === 'snow' ? 15 : h <= WATER_LEVEL ? 2 : 1;   // r186 同步主线程：雪线 48
+        else if (y > h - 4) id = bio === 'desert' ? (y > h - 2 ? 5 : 18) : h >= 52 ? 3 : 2;   // r186 同步主线程：石带 52
         else id = 3;
-        if (bio !== 'shore' && y > 3 && y <= h - 9 && cave(x, y, z) > 0.84) id = AIR;
-        if (cDepth && y > 3 && y >= h - cDepth) id = AIR;
+        // r186 同步主线程：洞穴层 + 深层大洞
+        if (bio !== 'shore' && y > 8 && y <= h - 10 && (cave(x, y, z) > 0.82 || (y < 24 && vnoise3(x * 0.07, y * 0.09, z * 0.07) > 0.74))) id = AIR;
         put(x, y, z, id, 0);
       }
-      if (h < WATER_LEVEL - 1 && cellRnd(x, z, 61)() < 0.012) {
-        const ph = 1 + Math.floor(cellRnd(x, z, 62)() * 3);
-        for (let k = 0; k <= ph; k++) put(x, WATER_LEVEL + k, z, k === ph ? 15 : 3, 0);
-      }
       if (h < WATER_LEVEL) {
-        const wTop = cDepth ? Math.max(4, h - cDepth) : h + 1;
-        for (let y = wTop; y <= WATER_LEVEL; y++) put(x, y, z, WATER, 0);
+        for (let y = h + 1; y <= WATER_LEVEL; y++) put(x, y, z, WATER, 0);
         if (tempAt(x, z) > 0.72) put(x, WATER_LEVEL, z, 44, 0);
         else if (h < WATER_LEVEL - 2 && cellRnd(x, z, 42)() < 0.14) {
           const kr = cellRnd(x, z, 43), kh = 1 + Math.floor(kr() * 3);
@@ -172,7 +164,66 @@ window.__terrainWorkerMain = function () {
         }
       }
     }
-    const ORES = [[19, 0.020, 48, 4, 6], [20, 0.013, 22, 4, 5], [34, 0.005, 13, 3, 4], [35, 0.006, 16, 3, 5], [36, 0.004, 10, 2, 3]];
+    // r186 同步主线程：少量露天矿洞入口（圆顶坑 + 竖井）
+    for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < X0 + CS + 3; z++) {
+      const r = cellRnd(x, z, 77);
+      if (r() >= 0.0035) continue;
+      if (Math.abs(x) < 80 && Math.abs(z) < 80) continue;   // r186 同步主线程：出生点保护圈（rndSpawn 半径 ≤60）
+      const h = surfaceHeight(x, z);
+      if (h <= WATER_LEVEL + 2) continue;
+      const bio = biomeAt(x, z, h);
+      if (bio === 'shore' || bio === 'desert') continue;
+      for (let dy = -2; dy <= 0; dy++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        if (dx * dx + dy * dy + dz * dz > 6.5) continue;
+        if (h + dy < surfaceHeight(x + dx, z + dz)) continue;   // r186 同步主线程：不挖进更高邻列的地表之下
+        put(x + dx, h + dy, z + dz, AIR, 0);
+      }
+      for (let yy = h - 6; yy >= h - 11 && yy > 6; yy--) put(x, yy, z, AIR, 0);
+    }
+    // r188 同步主线程：地下矿井网络（双层走廊网格 + 交叉竖井/露天入口 + 井内梯子 + 房间/营地箱子）；规则为全局坐标纯函数，跨区块天然连续
+    const G = 28, YA = 10, YB = 22;
+    const modG = v => ((v % G) + G) % G;
+    for (let x = X0; x < X0 + CS; x++) for (let z = Z0; z < Z0 + CS; z++) {
+      const mx = modG(x), mz = modG(z), h = surfaceHeight(x, z);
+      const inX = mz >= 13 && mz <= 15, inZ = mx >= 13 && mx <= 15;
+      if (inX || inZ) for (const base of [YA, YB]) {
+        for (let y = base; y <= base + 2; y++) {
+          if (y > h - 8) continue;
+          if (peek(x, y, z) === AIR) continue;
+          put(x, y, z, AIR, 0);
+        }
+      }
+      if (mx === 14 && mz === 14 && h > YB + 6 && !(Math.abs(x) < 80 && Math.abs(z) < 80)) {
+        const open = cellRnd(x, z, 91)() < 0.5;
+        for (let y = YA + 2; y <= h - 1; y++) put(x, y, z, AIR, 0);
+        if (open) {
+          const free = (fx, fz) => { const a = peek(fx, h + 1, fz); return a === AIR || a === WATER; };
+          if (free(x, z)) {
+            for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+              if (!free(x + dx, z + dz)) continue;
+              if (h + dy > surfaceHeight(x + dx, z + dz)) put(x + dx, h + dy, z + dz, AIR, 0);
+            }
+            for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+              if (!free(x + dx, z + dz)) continue;
+              put(x + dx, h, z + dz, 1, 0);
+              for (let y = h + 1; y <= h + 3; y++) put(x + dx, y, z + dz, AIR, 0);
+            }
+            put(x, h + 1, z, 49, 0);
+            if (free(x + 1, z)) put(x + 1, h + 1, z, 33, 0);
+          }
+        } else {
+          put(x, YA + 1, z, 25, 0);
+          put(x, YA, z, 33, 0);
+        }
+        for (let y = YA + 2; y <= h - 4; y++) {
+          if (peek(x, y, z) !== AIR) continue;
+          const w = peek(x + 1, y, z);
+          if (w !== AIR && w !== WATER && w !== 42) put(x, y, z, 68, 1);
+        }
+      }
+    }
+    // r186 同步主线程：矿物深度带重排
+    const ORES = [[19, 0.024, 62, 18, 8], [20, 0.015, 48, 8, 6], [34, 0.006, 26, 4, 5], [35, 0.008, 18, 2, 6], [36, 0.0045, 12, 2, 4]];
     for (const [oreId, p, yMax, yMin, size] of ORES) {
       for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < Z0 + CS + 3; z++) {
         const r = cellRnd(x, z, oreId);
@@ -195,8 +246,8 @@ window.__terrainWorkerMain = function () {
       if (r() >= 0.0016) continue;
       const rad = 2 + Math.floor(r() * 2);
       const hh = surfaceHeight(x, z);
-      if (hh - 5 - rad < 6) continue;
-      const gy = clamp(10 + Math.floor(r() * 24), 8, hh - 5 - rad);
+      if (hh - 8 - rad < 6) continue;
+      const gy = clamp(12 + Math.floor(r() * 30), 8, hh - 8 - rad);   // r186 同步主线程：晶洞下移深层
       const inner = (rad - 1.1) * (rad - 1.1);
       for (let dx = -rad; dx <= rad; dx++) for (let dy = -rad; dy <= rad; dy++) for (let dz = -rad; dz <= rad; dz++) {
         const d2 = dx * dx + dy * dy + dz * dz;
@@ -227,7 +278,22 @@ window.__terrainWorkerMain = function () {
     for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < Z0 + CS + 3; z++) {
       const h = surfaceHeight(x, z);
       const bio = biomeAt(x, z, h);
-      if (bio === 'shore' || bio === 'desert' || h < WATER_LEVEL || canyonAt(x, z) > 0.02) continue;
+      if (bio === 'shore' || bio === 'desert' || h < WATER_LEVEL) continue;
+      // r186 同步主线程：矿洞入口圆顶会挖掉候选列及邻列地表——被挖列不种树（树干基底悬空）
+      let carved = false;
+      for (let dx = -2; dx <= 2 && !carved; dx++) for (let dz = -2; dz <= 2 && !carved; dz++) {
+        const xc = x - dx, zc = z - dz;
+        if (cellRnd(xc, zc, 77)() >= 0.0035) continue;
+        if (Math.abs(xc) < 80 && Math.abs(zc) < 80) continue;
+        const hc = surfaceHeight(xc, zc);
+        if (hc <= WATER_LEVEL + 2) continue;
+        const bb = biomeAt(xc, zc, hc);
+        if (bb === 'shore' || bb === 'desert') continue;
+        if (h < hc - 2 || h > hc) continue;
+        if (dx * dx + (h - hc) * (h - hc) + dz * dz > 6.5) continue;
+        carved = true;
+      }
+      if (carved) continue;
       const r = cellRnd(x, z, 1);
       const density = bio === 'forest' ? 0.05 : bio === 'snow' ? 0.045 : 0.018;
       if (r() < density) plantTree(x, h, z, bio, r, put);
@@ -243,18 +309,7 @@ window.__terrainWorkerMain = function () {
         const p = r();
         if (bio === 'plains' && p < 0.22) put(x, h + 1, z, r() < 0.7 ? 38 : (r() < 0.5 ? 39 : 40), 0);
         else if (bio === 'forest' && p < 0.07) put(x, h + 1, z, 38, 0);
-        else if (bio !== 'desert' && p < 0.085) {
-          const n = 2 + Math.floor(r() * 3);
-          for (let k = 0; k < n; k++) {
-            const ox = x + (k % 2), oz = z + Math.floor(k / 2);
-            const hh = surfaceHeight(ox, oz);
-            if (peek(ox, hh + 1, oz) === AIR) put(ox, hh + 1, oz, 4, 0);
-          }
-        }
-        else if (p < 0.09 && r() < 0.3) {
-          const n = 3 + Math.floor(r() * 2);
-          for (let k = 1; k <= n; k++) { if (peek(x, h + k, z) !== AIR) break; put(x, h + k, z, 7, 0); }
-        }
+        // r184：枯树分支删除（同步主线程；用户反馈地表空树干太多）
       } else if (surface === 5 && biomeAt(x, z, h) === 'desert' && r() < 0.022) {
         const ht = 2 + (r() < 0.4 ? 1 : 0);
         for (let k = 1; k <= ht; k++) {

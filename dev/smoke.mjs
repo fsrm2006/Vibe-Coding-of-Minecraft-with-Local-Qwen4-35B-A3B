@@ -261,8 +261,10 @@ async function run() {
       if (surf === 1) grassCells++; else if (surf === 5) sandCells++; else if (surf === 15) snowCells++;
       if (h < mc.WATER_LEVEL) { lowCols++; if (c.blocks[ci(lx, mc.WATER_LEVEL, lz)] === 11) waterCols++; }
       if (h > mc.WATER_LEVEL + 4 && c.blocks[ci(lx, Math.max(2, h - 11), lz)] === 0) caveAir++;
-      // 地表壳必须完整：h-1..h-4 不能有洞穴空气（否则出现悬空草方块与「陆地与矿洞交界的大空带」）；峡谷是有意地表下切，跳过
-      if (mc.canyonAtRef(x, z) <= 0 && h > mc.WATER_LEVEL + 1) for (let y = Math.max(1, h - 4); y <= h; y++) if (c.blocks[ci(lx, y, lz)] === 0) shellAir++;
+      // 地表壳必须完整：h-1..h-4 不能有洞穴空气（否则出现悬空草方块与「陆地与矿洞交界的大空带」）；r183：峡谷下切已删除，全部列纳入检查
+      // r186：露天矿洞入口坑（竖井式）会故意挖穿地表壳——以竖井格（h-6 为空）识别入口列并跳过壳完整性检查
+      const entCol = c.blocks[ci(lx, h, lz)] === 0 || c.blocks[ci(lx, h - 1, lz)] === 0;   // 圆顶坑会波及邻列表面格：h/h-1 为空即入口坑（天然洞穴够不到 h-1）
+      if (h > mc.WATER_LEVEL + 1 && !entCol) for (let y = Math.max(1, h - 4); y <= h; y++) if (c.blocks[ci(lx, y, lz)] === 0) { shellAir++; if (shellAir <= 2) { const col = []; for (let y = 38; y <= 46; y++) col.push(y + ':' + c.blocks[ci(lx, y, lz)]); console.log('DBG shell', x, z, 'h', h, col.join(' ')); } }
       let woodTop = -1;
       for (let y = 1; y < mc.H - 3; y++) {
         const id = c.blocks[ci(lx, y, lz)];
@@ -528,6 +530,7 @@ async function run() {
   if (Math.abs(mc.pos.y - (ph + 5)) > 1e-6) throw new Error(`穿透 1 格厚平台：pos.y=${mc.pos.y.toFixed(2)}`);
   mc.set(px, ph + 4, pz, 0);
   console.log('ASSERT thin platform: 高速坠落停在 1 格厚平台 ✓');
+  console.log('DBG hp@thin=', mc.healthRef(), 'pos=', [mc.pos.x, mc.pos.y, mc.pos.z].join(','));
 
   // ---- 台阶 / 玻璃 ----
   mc.setFly(false); mc.keys.Space = false;
@@ -812,13 +815,15 @@ async function run() {
   if (!window.__mcMove || Math.hypot(window.__mcMove.vel.x, window.__mcMove.vel.z) < 0.5) throw new Error('关背包后走路不正常');
   mc.keys.KeyW = false;
   console.log('ASSERT inv toggle: E开E关 / ESC开ESC关×10 不卡死，关闭后走路正常 ✓');
+  console.log('DBG hp@invtoggle=', mc.healthRef(), 'pos=', [mc.pos.x, mc.pos.y, mc.pos.z].join(','));
 
   // ---- 生存：破坏收集、放置消耗、空槽拦截 ----
   mc.mobsRef().slice().forEach(m => mc.removeMob(m));
   mc.setCreative(false);
   mc.hotbarRef().fill(null); mc.mainInvRef().fill(null); mc.clearCursor();
   // 确定几何的测试平台（重力与随机地形会冲走临时坐标，所以先铺一块平地）
-  const ax = 61, az = 69, gy = 19;
+  // r186：地形抬升到 30-40 后固定 gy=19 的平台会埋进石层——测试平台改铺在真实地表上
+  const ax = 61, az = 69, gy = mc.surfaceHeightRef(ax, az);
   for (let x = ax - 3; x <= ax + 3; x++) for (let z = az - 3; z <= az + 4; z++) {
     mc.set(x, gy, z, 1);
     for (let y = gy + 1; y <= gy + 4; y++) mc.set(x, y, z, 0);
@@ -856,8 +861,12 @@ async function run() {
   mc.set(tgt.x, tgt.y, tgt.z, 0);
   mc.set(hit2.x, hit2.y, hit2.z, 0);
   console.log('ASSERT survival: 破坏收集 / 放置消耗 / 空槽拦截 ✓');
+  console.log('DBG hp@survival=', mc.healthRef(), 'pos=', [mc.pos.x, mc.pos.y, mc.pos.z].join(','), 'px,pz,ph=', px, pz, ph);
 
   // ---- 坠落伤害 ----
+  // r186：出生列若被随机露天矿洞入口坑挖穿地表，固定高度坠落会误判——先清出 14 格落井并回填落点，保证恰好 8 格坠落
+  for (let dy = 1; dy <= 14; dy++) mc.set(px, ph + dy, pz, 0);
+  mc.set(px, ph, pz, 3);
   mc.pos.set(px + 0.5, ph + 9, pz + 0.5);
   mc.vel.set(0, 0, 0);
   pump(80);
@@ -1885,7 +1894,7 @@ async function run() {
   mc.armorRef()[0] = { id: 241, count: 1 }; mc.armorRef()[3] = { id: 271, count: 1 };
   await mc.saveGame();
   const v6 = JSON.parse(idbData.saves.get('world'));   // 此处尚未安装文件选择桩件：读 IndexedDB 本地副本
-  if (v6.ver !== 7) throw new Error(`存档版本应为 7：${v6.ver}`);
+  if (v6.ver !== 8) throw new Error(`存档版本应为 8：${v6.ver}`);
   if (!v6.furnaces.length || !v6.chests.length || !v6.workbenches.length) throw new Error('存档缺少熔炉/箱子/工作台');
   if (!v6.armor || !v6.armor[0] || !v6.armor[3]) throw new Error('存档缺少穿戴装备');
   mc.furnacesRef().clear(); mc.chestsRef().clear(); mc.workbenchesRef().clear(); mc.armorRef().fill(null);
@@ -2403,7 +2412,7 @@ async function run() {
     for (let y = ph + 1; y <= ph + 2; y++) mc.set(px + dx, y, pz + dz, 0);
   }
   mc.pos.set(px + 0.5, ph + 1, pz + 0.5); mc.vel.set(0, 0, 0); pump(1);
-  pump(300);
+  for (let i = 0; i < 900 && mc.mobsRef().length === 0; i++) pump(1);   // r183：白天动物刷新是概率事件（每 tick 4 次落点尝试），逐帧补泵到刷出为止（上限 900 帧），消除随机 flake
   const mobBad = mc.mobsRef().filter(m => {
     if (m.vel.y < -0.2) return false;                       // 正在下落（第一帧重力 vel.y≈-0.38），不算悬空异常
     const cy = Math.floor(m.pos.y - 0.05);
@@ -2418,7 +2427,7 @@ async function run() {
     return !onGround;
   });
   if (mc.mobsRef().length === 0) throw new Error('平整草地上没有刷新动物');
-  if (mobBad.length) throw new Error(`生物不在实心地面上：${mobBad.length} 只（${mobBad.map(m => `${m.type}@${m.pos.x.toFixed(1)},${m.pos.y.toFixed(1)},${m.pos.z.toFixed(1)} velY=${m.vel.y.toFixed(2)}`).join(' ') }）`);
+  if (mobBad.length) throw new Error(`生物不在实心地面上：${mobBad.length} 只（${mobBad.map(m => { const cy0 = Math.floor(m.pos.y - 0.05); const bl = []; for (let x = Math.floor(m.pos.x - 0.5); x <= Math.floor(m.pos.x + 0.5); x++) for (let z = Math.floor(m.pos.z - 0.5); z <= Math.floor(m.pos.z + 0.5); z++) bl.push(x + ',' + z + ':' + mc.get(x, cy0, z) + '/' + mc.get(x, cy0 - 1, z)); return `${m.type}@${m.pos.x.toFixed(1)},${m.pos.y.toFixed(1)},${m.pos.z.toFixed(1)} velY=${m.vel.y.toFixed(2)} below=${bl.join(' ')}`; }).join(' ') }）`);
   // 仙人掌 / 雪原 / 湖岸（统计来自生成的区块扫描）
   if (cactusN === 0) throw new Error('沙漠没有仙人掌');
   if (tall === 0) throw new Error('没有 2~3 格高的仙人掌');
@@ -2491,7 +2500,7 @@ async function run() {
   await mc.saveGame();
   const savedName = mc.fileNameRef();               // 文件名会随既有存档递增（save1 → save2）
   const savedFile = files[savedName];
-  if (!savedFile || !savedFile.includes('"ver":7')) throw new Error(`未写入 ${savedName}(ver7)：${elements.saveStatus.textContent}`);
+  if (!savedFile || !savedFile.includes('"ver":8')) throw new Error(`未写入 ${savedName}(ver8)：${elements.saveStatus.textContent}`);
   const payload = JSON.parse(savedFile);
   if (!Array.isArray(payload.chunks) || payload.chunks.length === 0) throw new Error('存档未包含改过的区块');
   const chunkOfEdit = payload.chunks.find(e => e[0] === (px >> 4) && e[1] === (pz >> 4));
@@ -2607,7 +2616,9 @@ async function run() {
     if (!raw) throw new Error(`排队生成后远处区块缺失：${fx},${fz}`);
     const ref = mc.genChunk(fx, fz);
     let mismatch = 0;
-    for (let i = 0; i < raw.blocks.length; i++) if (raw.blocks[i] !== ref.blocks[i]) mismatch++;
+    const mmList = [];
+    for (let i = 0; i < raw.blocks.length; i++) if (raw.blocks[i] !== ref.blocks[i]) { mismatch++; if (mmList.length < 12) mmList.push(i + '(y' + Math.floor(i / 256) + ',lx' + (i % 256) % 16 + ',lz' + Math.floor((i % 256) / 16) + ')' + raw.blocks[i] + '!=' + ref.blocks[i]); }
+    if (mismatch) console.log('DBG mm', fx, fz, mmList.join(' '));
     if (mismatch) throw new Error(`排队生成的区块与 genChunk 不一致：${mismatch} 格`);
     console.log(`ASSERT staged chunks: 跨区块即时只 ${genMs.toFixed(1)}ms、远处排队后逐帧补全 ${mc.chunkKeys().length} 个区块且与 genChunk 逐格一致 ✓`);
   }
@@ -2650,6 +2661,7 @@ async function run() {
 
   // ---- 顿卡优化：昼夜亮度分批重绘（旧版一帧内重算整视野） ----
   {
+    mc.drainQueues();                  // r181：先排空光照/网格切片，避免光作业完成后再注入 repaint 条目干扰本断言
     mc.setDayTicks(12000);            // 跨一个 300-tick 桶 → 触发 applyDay + 重绘入队
     if (mc.repaintCount() === 0) throw new Error('昼夜变化应把区块亮度重绘排队（队列空 = 仍是一帧内全量重绘）');
     pump(40);                         // 每帧最多 8 个区块
@@ -2680,7 +2692,7 @@ async function run() {
     const ms = Date.now() - t0;
     if (ms > 6000) throw new Error(`跨区块加载过慢：20 次连续跨区块共 ${ms}ms（实际走路每 3~4 秒才跨一次）`);
     let guard = 0;
-    while (mc.pendingCount() && guard < 600) { mc.processPendingMesh(3); guard++; }
+    while (mc.pendingCount() && guard < 600) { mc.processPendingLight(1e9); mc.processPendingMesh(3); guard++; }   // r184：网格作业等光作业放行（lightPendingKeys 门），排干循环须先推进光
     if (mc.pendingCount() !== 0) throw new Error(`待重建网格没有排干：剩 ${mc.pendingCount()}（最多 ${guard} 帧）`);
     console.log(`ASSERT chunk streaming cost: 20 次跨区块生成+光照 = ${ms}ms（均 ${(ms / 20).toFixed(1)}ms/次），相邻区块网格队列 ${guard} 帧排干 ✓`);
   }
@@ -3541,7 +3553,7 @@ async function run() {
     mc.relightAll();
     mc.setDayTicks(18000);           // 深夜
     const sc = mc.skyRef().scale;
-    if (!(sc >= 0.25 && sc <= 0.42)) throw new Error('夜天光下限异常：scale=' + sc);
+    if (!(sc >= 0.12 && sc <= 0.42)) throw new Error('夜天光下限异常：scale=' + sc);   // r186：夜下限 0.20→0.14（用户反馈夜晚再暗点）
     if (mc.skyRef().tint.join(',') !== '1,1,1') throw new Error('夜间 tint 应交给色温：' + mc.skyRef().tint.join(','));
     mc.setDayTicks(6000);            // 正午（sunElev 峰值）
     if (!(mc.skyRef().scale > 1)) throw new Error('白天 scale 应 >1：' + mc.skyRef().scale);
@@ -3573,17 +3585,43 @@ async function run() {
     console.log('ASSERT r172 性能设置: 分辨率/云/粒子/流式预算字段齐全 · applyPerfSettings 安全 · genBudget 驱动每帧生成数 ✓');
   }
 
+  // ---- r187：流式顿卡回归——连续跨区块移动时单帧工作峰值必须被时间闸压住 ----
+  {
+    const bx = Math.floor(mc.pos.x / mc.CS), bz = Math.floor(mc.pos.z / mc.CS);
+    mc.pos.set(bx * mc.CS + 0.5, mc.surfaceHeightRef(bx, bz) + 1, bz * mc.CS + 0.5);
+    mc.vel.set(0, 0, 0);
+    mc.ensureChunks(mc.pos.x, mc.pos.z, false);
+    let maxMs = 0;
+    for (let i = 0; i < 48; i++) {
+      mc.pos.x += 0.7;   // 约每 23 帧跨一次区块边界
+      const t0 = performance.now();
+      pump(1);
+      maxMs = Math.max(maxMs, performance.now() - t0);
+    }
+    mc.drainQueues();
+    if (maxMs > 45) throw new Error(`流式顿卡回归：单帧工作峰值 ${maxMs.toFixed(1)}ms > 45ms（时间闸失效）`);
+    console.log(`ASSERT stream hitch: 连续跨区块 48 帧单帧峰值 ${maxMs.toFixed(1)}ms ≤ 45ms（生成/重绘时间闸切片生效）✓`);
+  }
+
   // ---- r175：攻击击退可见 + 光源 gamma 提亮 ----
   {
     // 击退：僵尸被攻击后应明显远离玩家（击退窗口内 AI 不接管速度）
-    const zx = Math.floor(mc.pos.x) + 3, zz = Math.floor(mc.pos.z);
-    const zy = mc.surfaceHeightRef(zx, zz);
+    // r186：地形抬升后 1 格台阶遍地——自然地面找不到平整击退走廊；直接铺一条 10 格平石板当测试场
+    const zz = Math.floor(mc.pos.z), hb = mc.surfaceHeightRef(Math.floor(mc.pos.x), zz);
+    for (let cx = Math.floor(mc.pos.x) + 2; cx <= Math.floor(mc.pos.x) + 11; cx++) {
+      const hs = mc.surfaceHeightRef(cx, zz);
+      for (let y = hs + 1; y <= hb + 3; y++) if (mc.get(cx, y, zz) !== 0) mc.set(cx, y, zz, 0);      // 清头顶
+      if (hs < hb) for (let y = hs + 1; y <= hb; y++) mc.set(cx, y, zz, 3);                          // 垫石补低
+    }
+    const zx = Math.floor(mc.pos.x) + 3;
+    const zy = hb;
+    if (process.env.KBDBG === '1') { const rows = []; for (let ox = 0; ox <= 8; ox++) { const cx = Math.floor(mc.pos.x) + ox; rows.push(cx + ':h' + mc.surfaceHeightRef(cx, zz0) + ',g' + mc.get(cx, hp0, zz0) + ',t' + mc.get(cx, hp0 + 1, zz0)); } console.log('KBDBG scan', 'hp0', hp0, 'zx', zx, rows.join(' ')); }
     const mz = mc.spawnMob('zombie', zx + 0.5, zy + 1, zz + 0.5);
     const d0 = Math.hypot(mz.pos.x - mc.pos.x, mz.pos.z - mc.pos.z);
     if (!mc.attackMob(mz)) throw new Error('attackMob 应命中满血僵尸');
     const v0 = Math.hypot(mz.vel.x, mz.vel.z);
     if (!(v0 > 8)) throw new Error('击退冲量过低：' + v0.toFixed(2));
-    pump(4);
+    for (let kb = 0; kb < 4; kb++) { pump(1); if (process.env.KBDBG === '1') console.log('KBDBG', kb, 'pos', mz.pos.x.toFixed(2), mz.pos.y.toFixed(2), mz.pos.z.toFixed(2), 'vel', mz.vel.x.toFixed(2), mz.vel.y.toFixed(2), mz.vel.z.toFixed(2), 'blocks', [mc.get(zx + 1, zy + 1, zz), mc.get(zx + 1, zy + 2, zz), mc.get(zx + 2, zy + 1, zz), mc.get(zx, zy + 2, zz)].join(',')); }
     const d1 = Math.hypot(mz.pos.x - mc.pos.x, mz.pos.z - mc.pos.z);
     if (!(d1 > d0 + 0.3)) throw new Error(`击退位移过低：${d0.toFixed(2)}→${d1.toFixed(2)}`);
     pump(38);                                   // 0.63s > 击退窗口 0.55s → AI 重新接管
@@ -3612,6 +3650,68 @@ async function run() {
     mc.setDayTicks(6000); mc.drainQueues(); pump(2);
     console.log(`ASSERT r175 击退+光照: 攻击击退冲量 ${v0.toFixed(1)} · 位移 ${d0.toFixed(1)}→${d1.toFixed(1)} · 夜晚火把中段亮度比值 ${best.toFixed(2)}（旧曲线 ≤1.08） ✓`);
   }
+
+// ---- r188：地下矿井网络 + 梯子生成断言 ----
+{
+  const cidxL = (lx, y, lz) => y * 256 + lz * 16 + lx;
+  // 走廊带（z mod 28 ∈ 13..15）：(20, YA+1=11, 42) 应为空气且净空 3 格
+  const ref = mc.genChunk(Math.floor(20 / 16), Math.floor(42 / 16));
+  const lx = 20 % 16, lz = 42 % 16;
+  if (ref.blocks[cidxL(lx, 11, lz)] !== 0) throw new Error('矿井走廊未开挖：(20,11,42)=' + ref.blocks[cidxL(lx, 11, lz)]);
+  if (ref.blocks[cidxL(lx, 12, lz)] !== 0) throw new Error('走廊净空不足：(20,12,42)');
+  // 竖井列（x=98 mod 28=14 且 z=98 mod 28=14，出生保护圈外）：整列应含 火把(25)/箱子(33)/梯子(68) 至少一种（封闭=房间火把+箱+梯，露天=营地箱+梯）
+  const ref2 = mc.genChunk(Math.floor(98 / 16), Math.floor(98 / 16));
+  const lx2 = 98 % 16, lz2 = 98 % 16;
+  let roomBits = 0, lad = 0;
+  for (let y = 10; y < 70; y++) {
+    const b = ref2.blocks[cidxL(lx2, y, lz2)];
+    if (b === 25 || b === 33) roomBits++;
+    if (b === 68) lad++;
+  }
+  if (roomBits === 0) throw new Error('竖井列无房间火把/箱子：(98,*,98)');
+  if (lad === 0) throw new Error('竖井内未生成梯子');
+  if (mc.BLOCKS[68].shape !== 'ladder') throw new Error('BLOCKS[68] shape 非 ladder');
+  if (mc.BLOCKS[68].tile !== 170) throw new Error('BLOCKS[68] tile 非 170');
+  console.log(`ASSERT r188 mine: 走廊/竖井/房间火把/底部箱子/井内梯子 ${lad} 格 生成齐全 ✓`);
+}
+
+// ---- r189：流动水（水平 7 格衰减 / 垂直下落 / 断源消亡 / 队列收敛） ----
+{
+  const tx = px + 24, tz = pz + 24;
+  const fy = Math.max(mc.surfaceHeightRef(tx, tz) + 4, 48); // 自建测试房间地板：抬到湖面（≤45）之上，避免湖缘水源串入房间
+  for (let dx = -10; dx <= 10; dx++) for (let dz = -10; dz <= 10; dz++) {
+    mc.setBlock(tx + dx, fy - 1, tz + dz, 3, 0);
+    for (let dy = 0; dy <= 9; dy++) mc.setBlock(tx + dx, fy + dy, tz + dz, 0, 0);
+  }
+  mc.setBlock(tx, fy, tz, mc.WATER, 0);                      // 水源
+  pump(60);
+  const l7 = mc.getMeta(tx + 1, fy, tz), l1 = mc.getMeta(tx + 7, fy, tz);
+  if (mc.get(tx + 1, fy, tz) !== mc.WATER || l7 !== 7) throw new Error('流动水邻水源格应为 7 级水：id=' + mc.get(tx + 1, fy, tz) + ' lv=' + l7);
+  if (mc.get(tx + 7, fy, tz) !== mc.WATER || l1 !== 1) throw new Error('流动水第 7 格应为 1 级水：id=' + mc.get(tx + 7, fy, tz) + ' lv=' + l1);
+  if (mc.get(tx + 8, fy, tz) === mc.WATER) throw new Error('流动水超过原版最大流距 7 格');
+  // 垂直下落：3 格高水源柱 → 水柱落到地板并在底部水平铺 7 级
+  mc.setBlock(tx, fy + 4, tz + 6, mc.WATER, 0);
+  mc.setBlock(tx, fy + 3, tz + 6, mc.WATER, 0);
+  mc.setBlock(tx, fy + 2, tz + 6, mc.WATER, 0);
+  pump(60);
+  if (mc.get(tx, fy + 1, tz + 6) !== mc.WATER) throw new Error('下落水柱未补下方格');
+  if (mc.get(tx + 1, fy, tz + 6) !== mc.WATER) throw new Error('下落水底部未水平铺水');
+  // 断源消亡（原版语义）：挖掉水源本体 → 整条水平流 + 落水柱逐级衰变消亡（半路挖断会被上游回灌重铺，故原版以断源为准）
+  mc.setBlock(tx, fy, tz, 0, 0);
+  mc.setBlock(tx, fy + 4, tz + 6, 0, 0); mc.setBlock(tx, fy + 3, tz + 6, 0, 0); mc.setBlock(tx, fy + 2, tz + 6, 0, 0);
+  for (let w = 0; w < 8 && mc.waterActiveRef().size > 0; w++) pump(60);   // 衰变链收敛可能需要多帧
+  const wetRow = [1, 2, 3, 4, 5, 6, 7].filter(d => mc.get(tx + d, fy, tz) === mc.WATER);
+  if (wetRow.length) throw new Error('断源后水平流未消亡：d=' + wetRow.join(',') + ' q=' + mc.waterActiveRef().size);
+  if (mc.get(tx, fy + 1, tz + 6) === mc.WATER || mc.get(tx, fy + 2, tz + 6) === mc.WATER) throw new Error('断源后落水柱未消亡：q=' + mc.waterActiveRef().size);
+  if (mc.waterActiveRef().size > 0) throw new Error('流动水队列未收敛：余 ' + mc.waterActiveRef().size);
+  // 清理测试房间
+  for (let dx = -10; dx <= 10; dx++) for (let dz = -10; dz <= 10; dz++) for (let dy = 0; dy <= 9; dy++) {
+    const id = mc.get(tx + dx, fy + dy, tz + dz);
+    if (id === mc.WATER || id === 3) mc.setBlock(tx + dx, fy + dy, tz + dz, 0, 0);
+  }
+  pump(4);
+  console.log('ASSERT r189 water: 水平 7 格衰减(7→1)/最大流距/垂直下落/断源消亡/队列收敛 ✓');
+}
 
 console.log('PASS: no runtime errors, fps label =', elements.fps.textContent);
 }

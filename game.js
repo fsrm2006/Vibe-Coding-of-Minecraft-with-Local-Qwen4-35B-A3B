@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 170;
+const TILE = 16, NTILE = 176;   // r188：170→176 扩图集条（170=梯子 cutout；原 160-169 已被物品图标占满）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -171,8 +171,10 @@ function makeTile(kind) {
       break;
     case 8: // 原木顶（年轮）
       noiseFill('#c4a478', ['#b9986c', '#caac82']);
-      g.strokeStyle = '#8f7048';
+      g.fillStyle = '#8a6a44'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);   // r183：树皮描边
+      g.strokeStyle = '#7a5c3a';
       for (let r = 2; r < 8; r += 2) { g.beginPath(); g.arc(8, 8, r, 0, 6.28); g.stroke(); }
+      g.fillStyle = '#6e5232'; g.fillRect(7, 7, 2, 2);   // r183：中心髓心
       break;
     case 9: // 橡树叶
       noiseFill('#558f42', ['#487736', '#68a352', '#3a5c2e']);
@@ -238,7 +240,10 @@ function makeTile(kind) {
       break;
     case 23: // 白桦原木顶
       noiseFill('#d6cba6', ['#e0d7ba', '#cbc09c']);
-      g.strokeStyle = '#968d70'; for (let r = 2; r < 8; r += 2) { g.beginPath(); g.arc(8, 8, r, 0, 6.28); g.stroke(); }
+      // r183：年轮加对比 + 树皮描边 + 中心髓心——旧版环色过淡，远处/阴影下看不出切面与年轮
+      g.fillStyle = '#8a7f5e'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+      g.strokeStyle = '#7d7252'; g.lineWidth = 1; for (let r = 2; r < 8; r += 2) { g.beginPath(); g.arc(8, 8, r, 0, 6.28); g.stroke(); }
+      g.fillStyle = '#6e6548'; g.fillRect(7, 7, 2, 2);
       break;
     case 24: // 白桦叶
       noiseFill('#6fa04f', ['#5f8e44', '#7dad5c', '#4f7a38']);
@@ -250,7 +255,9 @@ function makeTile(kind) {
       break;
     case 26: // 云杉原木顶
       noiseFill('#7d6142', ['#8a6d4c', '#715539']);
-      g.strokeStyle = '#54402b'; for (let r = 2; r < 8; r += 2) { g.beginPath(); g.arc(8, 8, r, 0, 6.28); g.stroke(); }
+      g.fillStyle = '#54402b'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+      g.strokeStyle = '#54402b'; g.lineWidth = 1; for (let r = 2; r < 8; r += 2) { g.beginPath(); g.arc(8, 8, r, 0, 6.28); g.stroke(); }
+      g.fillStyle = '#4a3826'; g.fillRect(7, 7, 2, 2);
       break;
     case 27: // 云杉叶
       noiseFill('#3d6b4a', ['#356042', '#487757', '#2c5238']);
@@ -305,14 +312,18 @@ function makeTile(kind) {
       g.fillStyle = '#c98f74'; g.beginPath(); g.ellipse(8, 8, 3.4, 2.2, 0.4, 0, 6.28); g.fill();
       g.fillStyle = '#efdcc6'; g.beginPath(); g.ellipse(6, 7, 1.4, 1, 0.4, 0, 6.28); g.fill();
       break;
-    case 36: // 火把棍（原版火把图标式：浅棕素木 + 竖向木纹条，竖纹在细长面上不被压扁）
-      g.fillStyle = '#b99a6e'; g.fillRect(0, 0, 16, 16);
-      for (let i = 0; i < 16; i += 4) { g.fillStyle = i % 8 === 0 ? '#ad8f63' : '#c4a67c'; g.fillRect(i, 0, 2, 16); }
-      g.fillStyle = '#cdb086'; g.fillRect(7, 0, 2, 16);
+    case 36: // 火把棍（r185 美化：素浅木底 + 少量木纹深点与两条亮竖边，杆身不再发暗发黑）
+      noiseFill('#a8815a', ['#b28a62', '#9c7650']);
+      g.fillStyle = '#8a6844'; g.fillRect(5, 3, 1, 2); g.fillRect(9, 7, 1, 2); g.fillRect(6, 12, 1, 2);   // 少量木纹深点点缀
+      g.fillStyle = '#c49a6e'; g.fillRect(2, 0, 1, 16); g.fillRect(13, 0, 1, 16);                          // 两条亮竖边提亮杆身
       break;
-    case 37: // 火把火头（黄色方块：纯黄 + 中心略亮，简约）
-      g.fillStyle = '#f2cf3e'; g.fillRect(0, 0, 16, 16);
-      g.fillStyle = '#f8e27a'; g.fillRect(5, 5, 6, 6);
+    case 37: // 火把火头（r185 回滚暖黄版：暖黄火焰环，不再过曝成黄白方块）
+      // r183 原版火焰画法整体调暖一档：外圈暖橙 → 中圈暖黄 → 核淡金（去掉纯白核，配合辉光乘数 1.05 不再过曝）
+      g.fillStyle = '#d8821c'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#f0a428'; g.fillRect(2, 2, 12, 12);
+      g.fillStyle = '#ffc848'; g.fillRect(4, 4, 8, 8);
+      g.fillStyle = '#ffe27a'; g.fillRect(6, 6, 4, 4);
+      g.fillStyle = '#fff3b0'; g.fillRect(7, 7, 2, 2);
       break;
     case 38: // 工作台顶（台面 + 深色网格纹路）
       noiseFill('#b8905f', ['#c19a68', '#ab8255']);
@@ -406,18 +417,32 @@ function makeTile(kind) {
       g.fillStyle = '#e8c545'; g.fillRect(1, 3, 3, 3); g.fillRect(5, 1, 3, 3); g.fillRect(9, 3, 3, 3); g.fillRect(12, 5, 3, 3);
       g.fillStyle = '#f5df6b'; g.fillRect(2, 2, 1, 1); g.fillRect(6, 1, 1, 1); g.fillRect(10, 2, 1, 1);
       break;
-    case 133: // 营火（r169）：十字堆木 + 中心火口
-      g.clearRect(0, 0, 16, 16);
-      g.fillStyle = '#6e4c2c'; g.fillRect(1, 9, 14, 3); g.fillRect(6, 6, 4, 9);
-      g.fillStyle = '#8a6238'; g.fillRect(1, 9, 14, 1); g.fillRect(7, 6, 2, 9);
-      g.fillStyle = '#3d2c1c'; g.fillRect(6, 12, 4, 3);
-      g.fillStyle = '#e8722a'; g.fillRect(7, 8, 2, 3); g.fillStyle = '#f5b03a'; g.fillRect(7, 7, 2, 2);
+    case 133: // 营火侧面（r184：不透明原木堆叠侧壁——旧版透明底导致相邻面透视 + 十字板观感）
+      g.fillStyle = '#6e4c2c'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#7d5834'; g.fillRect(0, 1, 16, 3); g.fillRect(0, 9, 16, 3);
+      g.fillStyle = '#5a3d22'; g.fillRect(0, 4, 16, 1); g.fillRect(0, 8, 16, 1); g.fillRect(0, 12, 16, 1);
+      g.fillStyle = '#8a6238'; g.fillRect(2, 2, 12, 1); g.fillRect(3, 10, 11, 1);
+      g.fillStyle = '#4f371f'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1);
+      break;
+    case 137: // 营火顶面（r184：原版式俯视——外圈原木环 + 中心火口火苗；手持物品图标同步变正确）
+      g.fillStyle = '#6e4c2c'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#5a3d22'; g.fillRect(0, 0, 16, 3); g.fillRect(0, 13, 16, 3); g.fillRect(0, 0, 3, 16); g.fillRect(13, 0, 3, 16);
+      g.fillStyle = '#7d5834'; g.fillRect(3, 3, 10, 2); g.fillRect(3, 11, 10, 2); g.fillRect(3, 5, 2, 6); g.fillRect(11, 5, 2, 6);
+      g.fillStyle = '#3d2c1c'; g.fillRect(5, 5, 6, 6);
+      g.fillStyle = '#e8722a'; g.fillRect(6, 6, 4, 4); g.fillStyle = '#f5b03a'; g.fillRect(7, 7, 2, 2);
       break;
     case 134: // 岩浆（r174）：更亮的熔融橙红 + 白热裂纹 + 暗壳浮岩（发光感更强）
       noiseFill('#e8641a', ['#f5801f', '#d24e0c', '#ff9a3a']);
       g.fillStyle = '#ffe27a'; for (let i = 0; i < 7; i++) { const x = Math.floor(rnd() * 14), y = Math.floor(rnd() * 14); px(x, y, '#ffe27a'); px(x + 1, y, '#ffb43a'); }
       g.fillStyle = '#fff0b0'; for (let i = 0; i < 3; i++) { const x = Math.floor(rnd() * 15), y = Math.floor(rnd() * 15); px(x, y, '#fff0b0'); }
       g.fillStyle = '#8a3608'; for (let i = 0; i < 4; i++) { const x = Math.floor(rnd() * 13), y = Math.floor(rnd() * 13); g.fillRect(x, y, 3, 1); }
+      break;
+    case 170: // 梯子（r188）：贴墙 cutout——双竖轨 + 三横档 + 轨侧暗边，透明底
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#8a6238'; g.fillRect(2, 0, 2, 16); g.fillRect(12, 0, 2, 16);
+      g.fillStyle = '#6e4c2c'; g.fillRect(2, 0, 1, 16); g.fillRect(13, 0, 1, 16);
+      g.fillStyle = '#9a7242'; g.fillRect(4, 2, 8, 2); g.fillRect(4, 7, 8, 2); g.fillRect(4, 12, 8, 2);
+      g.fillStyle = '#5a3d22'; g.fillRect(4, 3, 8, 1); g.fillRect(4, 8, 8, 1); g.fillRect(4, 13, 8, 1);
       break;
     case 135: // 芦苇（r174）：实心绿色茎柱 + 纵向纹理 + 节，满格高、堆叠相连不浮空
       g.clearRect(0, 0, 16, 16);
@@ -426,12 +451,18 @@ function makeTile(kind) {
       g.fillStyle = '#2f7038'; g.fillRect(4, 0, 1, 16); g.fillRect(11, 0, 1, 16);
       g.fillStyle = '#2f7038'; g.fillRect(4, 5, 8, 1); g.fillRect(4, 11, 8, 1);
       break;
-    case 136: // 蓝花（r169）：透明底 + 蓝瓣黄花心
+    case 136: // 蓝花/矢车菊（r184 贴原版 16×16 sprite：蓝瓣横带 + 紫蓝花心（无黄心）+ 主茎通底 + 斜向叶）
       g.clearRect(0, 0, 16, 16);
-      g.fillStyle = '#3f6fb5'; g.fillRect(6, 4, 4, 4); g.fillRect(5, 5, 6, 2); g.fillRect(7, 3, 2, 6);
-      g.fillStyle = '#6f9fe0'; g.fillRect(6, 4, 2, 2);
-      g.fillStyle = '#f0d040'; g.fillRect(7, 5, 2, 2);
-      g.fillStyle = '#3f8f4a'; g.fillRect(7, 10, 1, 6);
+      g.fillStyle = '#4d8f4d'; g.fillRect(7, 8, 2, 8);          // 主茎 2px 通底
+      g.fillStyle = '#3a7a3a'; g.fillRect(7, 12, 1, 4);          // 茎深色边
+      g.fillStyle = '#57a05f'; g.fillRect(4, 10, 2, 2); g.fillRect(5, 12, 2, 2);   // 左斜叶两片
+      g.fillStyle = '#3a7a3a'; g.fillRect(4, 11, 1, 1); g.fillRect(5, 13, 1, 1);
+      g.fillStyle = '#57a05f'; g.fillRect(9, 13, 1, 1);          // 右小叶
+      g.fillStyle = '#6f9fe8'; g.fillRect(5, 4, 2, 1); g.fillRect(9, 4, 3, 1);     // 花头上排亮瓣
+      g.fillStyle = '#3e68d8'; g.fillRect(3, 5, 2, 1); g.fillRect(6, 5, 2, 1); g.fillRect(9, 5, 4, 1);  // 中排横带（含左右突瓣）
+      g.fillStyle = '#6f9fe8'; g.fillRect(5, 5, 1, 1); g.fillRect(8, 4, 1, 1);
+      g.fillStyle = '#3e68d8'; g.fillRect(6, 6, 2, 1); g.fillRect(9, 6, 2, 1);     // 下排蓝瓣
+      g.fillStyle = '#5f4fa0'; g.fillRect(8, 5, 1, 2); g.fillRect(8, 7, 1, 1);     // 紫蓝花心（原版特征，无黄心）
       break;
     case 152: // 指南针（r169）：红针 + 银环
       g.clearRect(0, 0, 16, 16);
@@ -823,7 +854,7 @@ const BLOCKS = [
   { name: '小麦幼苗', tile: 130, transparent: true, shape: 'plant' },
   { name: '小麦中期', tile: 131, transparent: true, shape: 'plant' },
   { name: '小麦', tile: 132, transparent: true, shape: 'plant' },
-  { name: '营火', tile: 133, glow: true },                           // 光源 + 烹饪架（r169）
+  { name: '营火', tile: 133, top: 137, glow: true },                 // 光源 + 烹饪架（r169）；r184：顶面专属贴图 137（原版式俯视）
   { name: '岩浆', tile: 134, transparent: true, glow: true },        // 液体：接触掉血、光源 15（r169）
   { name: '芦苇', tile: 135, transparent: true, shape: 'plant' },
   { name: '蓝花', tile: 136, transparent: true, shape: 'plant' },
@@ -832,6 +863,7 @@ const BLOCKS = [
   { name: '灰色羊毛', tile: 143 }, { name: '淡灰羊毛', tile: 144 }, { name: '青色羊毛', tile: 145 },
   { name: '紫色羊毛', tile: 146 }, { name: '蓝色羊毛', tile: 147 }, { name: '棕色羊毛', tile: 148 },
   { name: '绿色羊毛', tile: 149 }, { name: '红色羊毛', tile: 150 }, { name: '黑色羊毛', tile: 151 },
+  { name: '梯子', tile: 170, shape: 'ladder' },   // id 68（r188）：贴墙攀爬、无碰撞体积；cutout 单面片走 plants 组
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -905,14 +937,14 @@ const ITEMS = {
   272: { name: '钻石靴子', tile: 88, armor: { slot: 'boots', points: 3, mat: 110 } },
 };
 // 光源强度（原版式衰减）：荧石(id 17) 15、火把(id 25) 15；燃烧中的熔炉 13
-const LIGHT_SRC = { 17: 15, 25: 15, 49: 14, 50: 15 };   // r175：营火 12→14（其余已满级）
+const LIGHT_SRC = { 17: 15, 25: 15, 49: 15, 50: 15 };   // r183：营火 14→15（所有光源方块满级，配合 paintMesh 的 Lr 增益整体更亮）
 // 熔炉与箱子按坐标存储状态（存档一并保存）
 const furnaces = new Map();   // key "x,y,z" -> {in, fuel, out, burn, cook}
 const chests = new Map();     // key "x,y,z" -> Array(27)
 const cellKey = (x, y, z) => x + ',' + y + ',' + z;
 const furnaceLit = (x, y, z) => { const f = furnaces.get(cellKey(x, y, z)); return f && f.burn > 0; };
 // 本格光源值（燃烧熔炉动态发光）
-const srcOf = (id, x, y, z) => id === 32 && furnaceLit(x, y, z) ? 14 : (LIGHT_SRC[id] || 0);   // r175：点燃熔炉 13→14
+const srcOf = (id, x, y, z) => id === 32 && furnaceLit(x, y, z) ? 15 : (LIGHT_SRC[id] || 0);   // r183：点燃熔炉 14→15
 // 挖掘硬度与所需工具（仅生存模式生效）；min 为所需工具档位（0=任意）
 const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6 };
 const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel' };
@@ -975,21 +1007,25 @@ function boxesOf(id, m, x, y, z) {
     case 'bed': return [[x, y, z, x + 1, y + 0.56, z + 1]];   // 床垫低矮（0.56 高），可自动跨步走上去
     case 'plant': return [];                                  // 杂草/小花：无碰撞，纯粹装饰
     case 'cactus': return [[x + 0.0625, y, z + 0.0625, x + 0.9375, y + 1, z + 0.9375]];   // 仙人掌：接近满格的碰撞体积（原版尺寸），并且碰到会掉血
-    case 'torch': return [];
+    case 'torch': case 'ladder': return [];
   }
   return [[x, y, z, x + 1, y + 1, z + 1]];
 }
 
 // ---------- 世界：无限流式（按区块列存储，围绕玩家动态生成/卸载） ----------
-const H = 96, CS = 16, WATER_LEVEL = 13;   // 纵向 96（r169 加高：矿洞更深）；水平无限，区块 = 16×16×96
+const H = 96, CS = 16, WATER_LEVEL = 30;   // r186：海平面 13→30——地面抬到 30-40+，地面到基岩层纵深大幅加大（参照原版地下结构）；水平无限，区块 = 16×16×96
 let VIEW = 4;                            // 玩家周围保留的区块半径（r178 默认 5→4 → 9×9 区块，降低每帧加载/网格压力；设置面板「渲染距离」可改 3~7）
 const CLEN = CS * CS * H;
 const cidx = (lx, y, lz) => lx + lz * CS + y * CS * CS;   // 区块内局部索引
 const ck = (cx, cz) => cx + ',' + cz;
 const CHUNKS = new Map();                  // "cx,cz" -> { blocks, meta, sky, src, dirty }
 const chunkOf = (x, z) => CHUNKS.get(ck(x >> 4, z >> 4));
+// r181：BFS/建网格热点里 chunkOf 每格都拼字符串键 + Map 查找；单条目 memo 在空间连贯的扫描里命中率极高。CHUNKS.delete/clear 三处失效。
+let _coKey = '', _coVal = null;
+const chunkOfM = (x, z) => { const k = (x >> 4) + ',' + (z >> 4); if (k === _coKey) return _coVal; _coKey = k; _coVal = CHUNKS.get(k); return _coVal; };
+const coInvalidate = () => { _coKey = ''; _coVal = null; };
 const inY = (y) => y >= 0 && y < H;                   // 越界 y 一律按「空 / 全天光」，避免 Uint8Array 越界读出 undefined（曾让 get(x, H, z) 变成 undefined）
-const get = (x, y, z) => { const c = chunkOf(x, z); return c && inY(y) ? c.blocks[cidx(x & 15, y, z & 15)] : AIR; };
+const get = (x, y, z) => { const c = chunkOfM(x, z); return c && inY(y) ? c.blocks[cidx(x & 15, y, z & 15)] : AIR; };
 const set = (x, y, z, v) => {
   if (y < 0 || y >= H) return;
   const c = chunkOf(x, z); if (!c) return;
@@ -1043,29 +1079,28 @@ function _shCalc(x, z) {
   const ridge = Math.pow(fbm(x * 0.045 + 40, z * 0.045 + 40), 1.7);   // 更低频更缓的山脊：旧 pow 2.2 + 0.08 频率会产生陡壁
   const basin = basinAt(x, z);
   const t = tempAt(x, z);
-  let h = 8 + broad * 14 + detail * 5 + ridge * 13 + micro * 2.5;
+  let h = 30 + broad * 14 + detail * 5 + ridge * 13 + micro * 2.5;   // r186：地面基准 8→30（地面 30-40 格及以上，山脊可到 ~60）
   // 洼地只在 basin 较低时成湖（阈值 0.34 → 湖/坑频率大幅降低），并用 smoothstep 渐变混合而不是硬 min()：
   // 旧版 `h = Math.min(...)` 在 basin 跨过阈值的那一列直接跳水，边缘是垂直断崖（像被刀削）
-  const lakeH = WATER_LEVEL - 2 + basin * 6 + micro * 2;
+  const lakeH = WATER_LEVEL - 1 + basin * 4 + micro * 1.5;   // r184：湖盆更浅（湖底离水面更近，断崖感减弱）
   const wDesert = smoothstep(clamp((0.40 - t) / 0.10, 0, 1));   // r169：沙漠压平在 t=0.30 前达满权重（沙漠带 t<0.31 内列基本全压平），混合带落在平原侧避免断崖
   const wPlains = smoothstep(clamp(1 - Math.abs(t - 0.455) / 0.14, 0, 1));
   if (basin < 0.34) {
-    const k0 = clamp((0.34 - basin) / 0.22, 0, 1);   // 渐变跨度约 0.22（湖岸约 8~12 格宽）→ 缓坡不是断崖
+    const k0 = clamp((0.34 - basin) / 0.32, 0, 1);   // r184：渐变跨度 0.22→0.32（湖岸缓坡更宽，减少「刀削」感）
     const k = smoothstep(k0) * (1 - wDesert * 0.9);   // 沙漠里几乎不挖湖（沙漠洼地会变成难看的深坑）
     h = h * (1 - k) + Math.min(h, lakeH) * k;
   }
   // 群系压平用**连续渐变权重**（不是按 t 的硬阈值分段）：旧写法在 t 跨过 0.33/0.58 的那一列突然压平，
   // 群系边界出现 ~10 格高的垂直断崖（用户说的「像被刀削」）
-  if (wDesert > 0) h = h * (1 - wDesert) + (13 + (h - 13) * 0.12 + Math.pow(detail, 1.6) * 1.6) * wDesert;   // r169：沙漠压平继承系数 0.12 → 沙漠带只剩沙丘起伏
-  if (wPlains > 0) h = h * (1 - wPlains) + (18 + (h - 18) * 0.28) * wPlains;
+  if (wDesert > 0) h = h * (1 - wDesert) + (33 + (h - 33) * 0.12 + Math.pow(detail, 1.6) * 1.6) * wDesert;   // r186：沙漠基准 13→33 同步抬升
+  if (wPlains > 0) h = h * (1 - wPlains) + (36 + (h - 36) * 0.28) * wPlains;   // r186：平原基准 18→36 同步抬升
   // 河流（r169）：低频脊状噪声切出蜿蜒河谷，挖到水面以下 → 长条河道贯串地形（河岸用 smoothstep 渐变，不是断崖）
   const dRiver = Math.abs(fbm(x * 0.009 + 500, z * 0.009 + 500) - 0.5);
-  const wRiver = smoothstep(clamp(1 - dRiver / 0.10, 0, 1)) * (1 - wDesert);   // 渐变带宽 ~0.10（河岸缓坡约 6~10 格）；沙漠里完全不切河（保持沙丘缓坡与 σ）
+  const wRiver = smoothstep(clamp(1 - dRiver / 0.14, 0, 1)) * (1 - wDesert);   // r184：河岸渐变带宽 0.10→0.14（过渡更自然）；沙漠里完全不切河（保持沙丘缓坡与 σ）
   if (wRiver > 0) h = h * (1 - wRiver) + Math.min(h, WATER_LEVEL - 3 + micro * 1.5) * wRiver;
   return clamp(Math.floor(h), 1, H - 12);
 }
 // 峡谷遮罩（r169）：另一条低频脊状噪声 → 地表下切峡谷（genChunk 逐列下挖，树/装饰跳过）
-function canyonAt(x, z) { const d = Math.abs(fbm(x * 0.006 + 700, z * 0.006 + 700) - 0.5); return smoothstep(clamp(1 - d / 0.004, 0, 1)); }   // r179：渐变带 0.008→0.004 再收窄 → 峡谷极稀有（用户反馈仍偏多）
 function biomeAt(x, z, h) {
   if (h <= WATER_LEVEL + 1) return 'shore';
   const t = tempAt(x, z);   // 温湿度阈值分区（r169：平原/森林占比调高——用户偏好；雪原只按温度，不再按高度）
@@ -1106,28 +1141,20 @@ function genChunk(cx, cz) {
     const x = X0 + lx, z = Z0 + lz;
     const h = surfaceHeight(x, z);
     const bio = biomeAt(x, z, h);
-    const cw = canyonAt(x, z);                               // 峡谷（r169）：地表下切，深度随遮罩渐变
-    const cDepth = cw > 0.05 ? Math.floor(1 + 2 * cw) : 0;   // r179：峡谷更浅（2+4→1+2）
     for (let y = 0; y <= h; y++) {
       let id;
       if (y === 0) id = 12;                                  // 基岩
-      else if (y === h) id = h >= 44 ? 15 : bio === 'desert' || bio === 'shore' ? 5 : bio === 'snow' ? 15 : h <= WATER_LEVEL ? 2 : 1;   // 雪顶（r169）：高山顶覆雪
-      else if (y > h - 4) id = bio === 'desert' ? (y > h - 2 ? 5 : 18) : h >= 40 ? 3 : 2;   // 山体次表面改石头（雪顶过渡）
+      else if (y === h) id = h >= 48 ? 15 : bio === 'desert' || bio === 'shore' ? 5 : bio === 'snow' ? 15 : h <= WATER_LEVEL ? 2 : 1;   // 雪顶（r186 雪线 44→48 配合抬高的地面）
+      else if (y > h - 4) id = bio === 'desert' ? (y > h - 2 ? 5 : 18) : h >= 52 ? 3 : 2;   // r186：山体石头带阈值 40→52（抬升后普通地面不再误判石带）
       else id = 3;
-      // 洞穴只在地表下 9 格以内开凿且阈值更高：地表壳（草/沙 + 4 格泥土）保持完整，
+      // 洞穴只在地表下 10 格以内开凿且阈值更高：地表壳（草/沙 + 4 格泥土）保持完整，
       // 不会出现「陆地与矿洞交界的大空带」/大坑，也不会有悬空的草方块与树。
-      if (bio !== 'shore' && y > 3 && y <= h - 9 && cave(x, y, z) > 0.84) id = AIR;
-      if (cDepth && y > 3 && y >= h - cDepth) id = AIR;      // 峡谷下切
+      // r186：深层（y<24）另加一层低频大洞噪声（原版式深层洞穴大厅）
+      if (bio !== 'shore' && y > 8 && y <= h - 10 && (cave(x, y, z) > 0.82 || (y < 24 && vnoise3(x * 0.07, y * 0.09, z * 0.07) > 0.74))) id = AIR;
       put(x, y, z, id, 0);
     }
-    // 海蚀柱（r169）：深水里稀有石柱露出水面（雪顶），海面更多变化
-    if (h < WATER_LEVEL - 1 && cellRnd(x, z, 61)() < 0.012) {
-      const ph = 1 + Math.floor(cellRnd(x, z, 62)() * 3);
-      for (let k = 0; k <= ph; k++) put(x, WATER_LEVEL + k, z, k === ph ? 15 : 3, 0);
-    }
     if (h < WATER_LEVEL) {
-      const wTop = cDepth ? Math.max(4, h - cDepth) : h + 1;   // r169 bugfix：水下峡谷切空的部分一并充水，不留空气囊
-      for (let y = wTop; y <= WATER_LEVEL; y++) put(x, y, z, WATER, 0);
+      for (let y = h + 1; y <= WATER_LEVEL; y++) put(x, y, z, WATER, 0);   // r183：峡谷删除后水下充水回到简单列填充
       // 寒冷区（雪群系温度带）湖面结冰：冰是可走方块，雪原的湖变成冰湖
       if (tempAt(x, z) > 0.72) put(x, WATER_LEVEL, z, 44, 0);
       // 深水海带：湖底往上长 1~3 格，只在水下（不超过水面）
@@ -1141,8 +1168,80 @@ function genChunk(cx, cz) {
       }
     }
   }
+  // r186：少量露天矿洞入口——草地上少数「竖井式」入口坑（圆顶开口 + 竖直井筒直通下洞穴层），地表就能发现地下入口
+  for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < X0 + CS + 3; z++) {
+    const r = cellRnd(x, z, 77);
+    if (r() >= 0.0035) continue;
+    if (Math.abs(x) < 80 && Math.abs(z) < 80) continue;   // r186：出生点保护圈——入口坑不能挖穿出生列（rndSpawn 半径 ≤60，否则玩家出生即坠坑）
+    const h = surfaceHeight(x, z);
+    if (h <= WATER_LEVEL + 2) continue;
+    const bio = biomeAt(x, z, h);
+    if (bio === 'shore' || bio === 'desert') continue;
+    for (let dy = -2; dy <= 0; dy++) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+      if (dx * dx + dy * dy + dz * dz > 6.5) continue;
+      if (h + dy < surfaceHeight(x + dx, z + dz)) continue;   // r186：不挖进更高邻列的地表之下（斜向圆顶会在坡上埋出空气口袋）
+      put(x + dx, h + dy, z + dz, AIR, 0);
+    }
+    for (let yy = h - 6; yy >= h - 11 && yy > 6; yy--) put(x, yy, z, AIR, 0);   // 竖井直通下洞穴层
+  }
+  // r188 地下矿井网络：双层走廊网格（间距 G=28、3 宽通道）+ 交叉点竖井（半数改露天入口）+ 井内梯子 + 房间箱子 + 地表废弃营地。
+  // 规则为全局坐标纯函数 → 每区块只改自己格、跨区块天然连续，无需区块间协商；地表壳留 8 格不挖穿
+  const G = 28, YA = 10, YB = 22;
+  const modG = v => ((v % G) + G) % G;
+  const lootAt = (lx, ly, lz) => {   // 矿井 loot：火把/食物/木棍/煤 必有，铁锭常见，金锭稀有（原版式战利品感）
+    const r = cellRnd(lx, lz, 93);
+    const pool = [[25, 3 + Math.floor(r() * 4)], [100, 1 + Math.floor(r() * 3)], [131, 1 + Math.floor(r() * 3)], [104, 2 + Math.floor(r() * 5)], [105, 2 + Math.floor(r() * 4)]];
+    if (r() < 0.4) pool.push([108, 1 + Math.floor(r() * 2)]);
+    if (r() < 0.15) pool.push([109, 1]);
+    const arr = Array(27).fill(null);
+    let i = 0; for (const [id, n] of pool) arr[i++] = { id, count: n };
+    chests.set(lx + ',' + ly + ',' + lz, arr);
+  };
+  for (let x = X0; x < X0 + CS; x++) for (let z = Z0; z < Z0 + CS; z++) {
+    const mx = modG(x), mz = modG(z), h = surfaceHeight(x, z);
+    const inX = mz >= 13 && mz <= 15, inZ = mx >= 13 && mx <= 15;   // 走廊带（3 宽）
+    if (inX || inZ) for (const base of [YA, YB]) {
+      for (let y = base; y <= base + 2; y++) {
+        if (y > h - 8) continue;
+        if (peek(x, y, z) === AIR) continue;
+        put(x, y, z, AIR, 0);
+      }
+    }
+    // 竖井列：网格交叉点，地表直通上走廊；半数改露天入口（3×3 漏斗 + 废弃营地）
+    if (mx === 14 && mz === 14 && h > YB + 6 && !(Math.abs(x) < 80 && Math.abs(z) < 80)) {
+      const open = cellRnd(x, z, 91)() < 0.5;
+      for (let y = YA + 2; y <= h - 1; y++) put(x, y, z, AIR, 0);
+      if (open) {
+        // 有树/站立物的列不挖不整平：漏斗与平台会切树干基底（smoke「树干基底悬空」断言）
+        const free = (fx, fz) => { const a = peek(fx, h + 1, fz); return a === AIR || a === WATER; };
+        if (free(x, z)) {
+          for (let dy = 0; dy <= 3; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+            if (!free(x + dx, z + dz)) continue;
+            if (h + dy > surfaceHeight(x + dx, z + dz)) put(x + dx, h + dy, z + dz, AIR, 0);   // 漏斗不挖进更高邻列地表之下
+          }
+          for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {          // 营地平台：整平到中心高度草块 + 清空 3 格净空
+            if (!free(x + dx, z + dz)) continue;
+            put(x + dx, h, z + dz, 1, 0);
+            for (let y = h + 1; y <= h + 3; y++) put(x + dx, y, z + dz, AIR, 0);
+          }
+          put(x, h + 1, z, 49, 0);                                    // 营地中心营火（满级光源）
+          if (free(x + 1, z)) { put(x + 1, h + 1, z, 33, 0); lootAt(x + 1, h + 1, z); }   // 营地箱子
+        }
+      } else {
+        put(x, YA + 1, z, 25, 0);                                   // 井下房间：走廊地面一支火把照明
+        put(x, YA, z, 33, 0); lootAt(x, YA, z);                     // 房间箱子
+      }
+      // 井内梯子：+x 侧壁实体才贴（meta=1 墙在 +x），从走廊顶一直爬到井口下 4 格
+      for (let y = YA + 2; y <= h - 4; y++) {
+        if (peek(x, y, z) !== AIR) continue;
+        const w = peek(x + 1, y, z);
+        if (w !== AIR && w !== WATER && w !== 42) put(x, y, z, 68, 1);
+      }
+    }
+  }
   // 矿脉成团（确定性：候选原点密度 + 由原点决定的走向；跨区块的矿团由两侧各自补齐）
-  const ORES = [[19, 0.020, 48, 4, 6], [20, 0.013, 22, 4, 5], [34, 0.005, 13, 3, 4], [35, 0.006, 16, 3, 5], [36, 0.004, 10, 2, 3]];
+  // r186：矿物按原版式深度带重新设计（地面 30-50 后整层重排）：煤浅层最常见、铁中层、金/红石深层、钻石最深层稀有
+  const ORES = [[19, 0.024, 62, 18, 8], [20, 0.015, 48, 8, 6], [34, 0.006, 26, 4, 5], [35, 0.008, 18, 2, 6], [36, 0.0045, 12, 2, 4]];
   for (const [oreId, p, yMax, yMin, size] of ORES) {
     for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < Z0 + CS + 3; z++) {
       const r = cellRnd(x, z, oreId);
@@ -1161,13 +1260,13 @@ function genChunk(cx, cz) {
     }
   }
   // 晶洞（r169）：深层石层里稀有空腔，内壁荧石壳 + 中心荧石核，探险奖励点
-  for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < Z0 + CS + 3; z++) {
+  for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < X0 + CS + 3; z++) {
     const r = cellRnd(x, z, 88);
     if (r() >= 0.0016) continue;
     const rad = 2 + Math.floor(r() * 2);
     const hh = surfaceHeight(x, z);
-    if (hh - 5 - rad < 6) continue;   // r169：地表太浅处不放晶洞（避免挖穿地表壳）
-    const gy = clamp(10 + Math.floor(r() * 24), 8, hh - 5 - rad);   // r169：晶洞限制在地表下 ≥5 格，不挖穿地表壳
+    if (hh - 8 - rad < 6) continue;   // r186：地表太浅处不放晶洞（顶不破地表壳 h-4..h，邻列落差也留余量）
+    const gy = clamp(12 + Math.floor(r() * 30), 8, hh - 8 - rad);   // r186：晶洞下移深层，地表下 ≥8 格
     const inner = (rad - 1.1) * (rad - 1.1);
     for (let dx = -rad; dx <= rad; dx++) for (let dy = -rad; dy <= rad; dy++) for (let dz = -rad; dz <= rad; dz++) {
       const d2 = dx * dx + dy * dy + dz * dz;
@@ -1201,7 +1300,22 @@ function genChunk(cx, cz) {
   for (let x = X0 - 3; x < X0 + CS + 3; x++) for (let z = Z0 - 3; z < Z0 + CS + 3; z++) {
     const h = surfaceHeight(x, z);
     const bio = biomeAt(x, z, h);
-    if (bio === 'shore' || bio === 'desert' || h < WATER_LEVEL || canyonAt(x, z) > 0.02) continue;   // r169：峡谷下切区不放树（避免树干基底悬空）
+    if (bio === 'shore' || bio === 'desert' || h < WATER_LEVEL) continue;
+    // r186：矿洞入口圆顶会挖掉候选列及其 ±2 邻列的地表——被挖列不种树（否则树干基底悬空）
+    let carved = false;
+    for (let dx = -2; dx <= 2 && !carved; dx++) for (let dz = -2; dz <= 2 && !carved; dz++) {
+      const xc = x - dx, zc = z - dz;
+      if (cellRnd(xc, zc, 77)() >= 0.0035) continue;
+      if (Math.abs(xc) < 80 && Math.abs(zc) < 80) continue;
+      const hc = surfaceHeight(xc, zc);
+      if (hc <= WATER_LEVEL + 2) continue;
+      const bb = biomeAt(xc, zc, hc);
+      if (bb === 'shore' || bb === 'desert') continue;
+      if (h < hc - 2 || h > hc) continue;   // 圆顶只挖候选列地表下 0..2 格：本列地表 h 须落在 [hc-2, hc]
+      if (dx * dx + (h - hc) * (h - hc) + dz * dz > 6.5) continue;
+      carved = true;
+    }
+    if (carved) continue;
     const r = cellRnd(x, z, 1);
     const density = bio === 'forest' ? 0.05 : bio === 'snow' ? 0.045 : 0.018;
     if (r() < density) plantTree(x, h, z, bio, r, put);
@@ -1218,18 +1332,7 @@ function genChunk(cx, cz) {
       const p = r();
       if (bio === 'plains' && p < 0.22) put(x, h + 1, z, r() < 0.7 ? 38 : (r() < 0.5 ? 39 : 40), 0);   // 平原：大片草 + 小红花/小黄花（原版平原特征）
       else if (bio === 'forest' && p < 0.07) put(x, h + 1, z, 38, 0);
-      else if (bio !== 'desert' && p < 0.085) {   // 圆石堆（r169 地表点缀）：2~4 块小堆
-        const n = 2 + Math.floor(r() * 3);
-        for (let k = 0; k < n; k++) {
-          const ox = x + (k % 2), oz = z + Math.floor(k / 2);
-          const hh = surfaceHeight(ox, oz);
-          if (peek(ox, hh + 1, oz) === AIR) put(ox, hh + 1, oz, 4, 0);
-        }
-      }
-      else if (p < 0.09 && r() < 0.3) {   // 枯树（r169）：无叶原木柱 3~4 格
-        const n = 3 + Math.floor(r() * 2);
-        for (let k = 1; k <= n; k++) { if (peek(x, h + k, z) !== AIR) break; put(x, h + k, z, 7, 0); }
-      }
+      // r184：枯树分支删除（用户反馈：地表空树干太多，像烂树）；平原花草/沙漠仙人掌等其余装饰不变
     } else if (surface === 5 && biomeAt(x, z, h) === 'desert' && r() < 0.022) {
       const ht = 2 + (r() < 0.4 ? 1 : 0);            // 2~3 格高
       for (let k = 1; k <= ht; k++) {
@@ -1306,7 +1409,7 @@ const transparentAt = (x, y, z) => {
 };
 // 邻格光照（网格用）：未加载区块按全天光/无光源，避免 NaN 颜色
 const skyAt = (x, y, z) => { const c = chunkOf(x, z); return c && inY(y) ? c.sky[cidx(x & 15, y, z & 15)] : MAX_LIGHT; };
-const srcAt = (x, y, z) => { const c = chunkOf(x, z); return c && inY(y) ? c.src[cidx(x & 15, y, z & 15)] : 0; };
+const srcAt = (x, y, z) => { const c = chunkOfM(x, z); return c && inY(y) ? c.src[cidx(x & 15, y, z & 15)] : 0; };
 // 重算光照：天光按整列自上而下穿透透明方块；光源 BFS 在给定水平框内的已加载区块中传播
 function relightBox(x0, x1, z0, z1) {
   const cx0 = x0 >> 4, cx1 = x1 >> 4, cz0 = z0 >> 4, cz1 = z1 >> 4;
@@ -1365,41 +1468,43 @@ function relightAll() {
   if (x0 > x1) return;
   relightBox(x0 * CS, x1 * CS + CS - 1, z0 * CS, z1 * CS + CS - 1);
 }
-// 新区块专用重照（流式加载时调用，比整视野 relightBox 便宜得多）：
-// 天光只重算新区块的列；相邻区块只取与新区块相邻的那一圈格子作为天光种子（天光可跨区块传播）；
-// 光源种子来自所有已加载区块的 lights 列表——自然生成的荧石与玩家放的火把都参与，
-// 盒子外的光源也能补光（否则会留下一条不亮的线）。
-function relightFresh(freshList) {
-  if (!freshList.length) return;
+// r181：relightFresh 拆三段，解决「跨区块帧顿卡」——旧版跨区块当帧把列扫描+环种子+全光源种子+BFS 一次跑完（10-20ms 尖峰）：
+//   scanFreshColumnsG：新区块自身天光列扫描 + 自身光源种子（r185 起为生成器，每列 yield，光作业内切片）；
+//   lightJobGen：边界环种子 + 所有已加载区块光源种子 + BFS 传播，生成器按帧切片；
+//   光作业完成后重绘新区块与四邻（顶点光可能在传播完成前已被采样）。
+function* scanFreshColumnsG(freshList) {   // r185：列扫描改生成器（每 lx 列 yield 一次）——旧版同步单趟 ~3ms/区块 是跨区块当帧顿卡源之一
+  const seeds = [];
+  for (const [cx, cz] of freshList) {
+    const c = CHUNKS.get(ck(cx, cz)); if (!c) continue;
+    const X0 = cx * CS, Z0 = cz * CS;
+    for (let lx = 0; lx < CS; lx++) {
+      for (let lz = 0; lz < CS; lz++) {
+        let lv = MAX_LIGHT;
+        for (let y = H - 1; y >= 0; y--) {
+          const i = cidx(lx, y, lz), id = c.blocks[i];
+          let sv;
+          if (id === AIR || (BLOCKS[id] && BLOCKS[id].transparent)) { if (id === WATER) lv = Math.max(0, lv - 2); sv = lv; }   // 水吸光：与 relightBox 同规则
+          else { lv = 0; sv = 0; }
+          c.sky[i] = sv; c.src[i] = 0;
+          if (sv > 1) seeds.push([X0 + lx, y, Z0 + lz, sv, 0]);
+          const s = srcOf(id, X0 + lx, y, Z0 + lz);
+          if (s > 0) { c.src[i] = s; seeds.push([X0 + lx, y, Z0 + lz, s, 1]); }
+        }
+      }
+      yield;   // r185：一列切一片
+    }
+  }
+  return seeds;
+}
+function* lightJobGen(job) {
+  const { freshList } = job;
+  const seeds = yield* job.seedIt;   // r185：列扫描委托进本生成器逐列 yield，光作业整体按帧切片
   let fx0 = Infinity, fx1 = -Infinity, fz0 = Infinity, fz1 = -Infinity;
   for (const [cx, cz] of freshList) { if (cx < fx0) fx0 = cx; if (cx > fx1) fx1 = cx; if (cz < fz0) fz0 = cz; if (cz > fz1) fz1 = cz; }
   const x0 = (fx0 - 2) * CS, x1 = (fx1 + 2) * CS + CS - 1, z0 = (fz0 - 2) * CS, z1 = (fz1 + 2) * CS + CS - 1;
   const fresh = new Set(freshList.map(([cx, cz]) => ck(cx, cz)));
-  const q = [];
-  for (const key of fresh) {                       // 1) 新区块：整列天光 + 清光源 + 自身种子
-    const p = key.split(','), cx = +p[0], cz = +p[1];
-    const c = CHUNKS.get(key); if (!c) continue;
-    const X0 = cx * CS, Z0 = cz * CS;
-    for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
-      let lv = MAX_LIGHT;
-      for (let y = H - 1; y >= 0; y--) {
-        const i = cidx(lx, y, lz), id = c.blocks[i];
-        if (id === AIR || (BLOCKS[id] && BLOCKS[id].transparent)) {
-          if (id === WATER) lv = Math.max(0, lv - 2);   // 水吸光：与 relightBox 同规则
-          c.sky[i] = lv;
-        }
-        else { lv = 0; c.sky[i] = 0; }
-        c.src[i] = 0;
-      }
-    }
-    for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) for (let y = 0; y < H; y++) {
-      const i = cidx(lx, y, lz);
-      if (c.sky[i] > 1) q.push([X0 + lx, y, Z0 + lz, c.sky[i], 0]);
-      const s = srcOf(c.blocks[i], X0 + lx, y, Z0 + lz);
-      if (s > 0) { c.src[i] = s; q.push([X0 + lx, y, Z0 + lz, s, 1]); }
-    }
-  }
-  for (const key of fresh) {                       // 2) 相邻区块：只取贴着新区块的一圈天光种子
+  const q = seeds;
+  for (const key of fresh) {                       // 1) 相邻区块：只取贴着新区块的一圈天光种子（天光可跨区块传播）
     const p = key.split(','), cx = +p[0], cz = +p[1];
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nk = ck(cx + dx, cz + dz);
@@ -1416,7 +1521,7 @@ function relightFresh(freshList) {
       }
     }
   }
-  for (const [key, c] of CHUNKS) {                 // 3) 光源种子：所有已加载区块的光源（含盒子外的——光源能衰减 15 格）
+  for (const [key, c] of CHUNKS) {                 // 2) 光源种子：所有已加载区块的光源（含盒子外的——光源能衰减 15 格）
     if (fresh.has(key)) continue;
     const p = key.split(','), cx = +p[0], cz = +p[1];
     const X0 = cx * CS, Z0 = cz * CS;
@@ -1430,19 +1535,51 @@ function relightFresh(freshList) {
     }
   }
   const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-  for (let qi = 0; qi < q.length; qi++) {
-    const [x, y, z, v, kind] = q[qi];
-    if (v <= 1) continue;
-    for (const d of DIRS) {
-      const nx = x + d[0], ny = y + d[1], nz = z + d[2];
-      if (ny < 0 || ny >= H || nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
-      const c = chunkOf(nx, nz); if (!c) continue;
-      if (kind === 0 && !transparentAt(nx, ny, nz)) continue;
-      const i = cidx(nx & 15, ny, nz & 15);
-      const arr = kind === 0 ? c.sky : c.src;
-      const nv = v - 1 - (get(nx, ny, nz) === WATER ? 1 : 0);   // 水吸光：光传入水格多衰减一级（与 relightBox 同规则）
-      if (nv > arr[i]) { arr[i] = nv; q.push([nx, ny, nz, nv, kind]); }
+  let qi = 0;
+  while (qi < q.length) {
+    const end = Math.min(q.length, qi + 8192);     // 3) BFS 传播按帧切片：每片 8192 个出队
+    for (; qi < end; qi++) {
+      const [x, y, z, v, kind] = q[qi];
+      if (v <= 1) continue;
+      for (const d of DIRS) {
+        const nx = x + d[0], ny = y + d[1], nz = z + d[2];
+        if (ny < 0 || ny >= H || nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
+        const c = chunkOfM(nx, nz); if (!c) continue;
+        if (kind === 0 && !transparentAt(nx, ny, nz)) continue;
+        const i = cidx(nx & 15, ny, nz & 15);
+        const arr = kind === 0 ? c.sky : c.src;
+        const nv = v - 1 - (get(nx, ny, nz) === WATER ? 1 : 0);   // 水吸光：光传入水格多衰减一级（与 relightBox 同规则）
+        if (nv > arr[i]) { arr[i] = nv; q.push([nx, ny, nz, nv, kind]); }
+      }
     }
+    yield;
+  }
+  return freshList;
+}
+const pendingLight = [];   // r181：待跑的光作业（新区块列表 + 已算好的自身种子）
+let lightJobIt = null;
+const lightPendingKeys = new Set();   // r184：光作业未完成的区块——网格作业暂缓开工：传播中途烘焙会把不完整光烘进顶点，
+                                      // 而光完成后的 repaint 只重上色不重烘焙（paintMesh 读烘焙值），导致仙人掌下段等持久黑块
+function enqueueLightJob(freshList) {
+  if (!freshList.length) return;
+  for (const [cx, cz] of freshList) lightPendingKeys.add(ck(cx, cz));
+  pendingLight.push({ freshList, seedIt: scanFreshColumnsG(freshList) });   // r185：列扫描不再当帧同步跑完
+}
+function processPendingLight(msBudget) {
+  const t0 = performance.now();
+  while (true) {
+    if (!lightJobIt) { if (!pendingLight.length) return; lightJobIt = lightJobGen(pendingLight.shift()); }
+    const r = lightJobIt.next();
+    if (r.done) {
+      lightJobIt = null;
+      for (const [cx, cz] of r.value) {          // 传播完成：重绘受影响网格（顶点光可能在传播中途被采样）
+        lightPendingKeys.delete(ck(cx, cz));   // r184：光已就绪，放行对应网格作业
+        repaintQueue.push(ck(cx, cz));
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = ck(cx + dx, cz + dz); if (chunkGroups.has(nk)) repaintQueue.push(nk); }
+      }
+      continue;
+    }
+    if (performance.now() - t0 >= msBudget) return;
   }
 }
 
@@ -1574,7 +1711,7 @@ function faceUV(f, c) {
   return [f.norm[0] !== 0 ? c[2] : c[0], c[1]];        // 侧面：u = 水平轴，v = y
 }
 const shade = { '1,0,0': 0.86, '-1,0,0': 0.74, '0,1,0': 1.0, '0,-1,0': 0.62, '0,0,1': 0.94, '0,0,-1': 0.80 };
-const AO_LEVELS = [0.42, 0.68, 0.86, 1.0];
+const AO_LEVELS = [0.6, 0.78, 0.92, 1.0];   // r181：0.42/0.68/0.86 → 软化——原版 AO 偏强，断面台阶处「表层亮下层黑」太突兀
 
 let sky = { scale: 1, tint: [1, 1, 1] };
 function faceAO(bx, by, bz, n) {
@@ -1598,7 +1735,7 @@ function pushSub(target, x0, y0, z0, x1, y1, z1, tile, glowMul, x, y, z, tiles6)
   // 不规则方块：按 AABB 子盒绘制（光照取本格，不做 AO）；tiles6 按 FACES 序逐面贴图
   let fSky = skyAt(x, y, z) / MAX_LIGHT, fSrc = srcAt(x, y, z) / MAX_LIGHT;
   if (fSky === 0 && fSrc === 0) {   // 床/仙人掌这类不透明格自身天光为 0：取头顶+四侧开放处的最大光，避免整体发黑（多节仙人掌下段也能拿到光）
-    const dirs = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+    const dirs = [[0, 1, 0], [0, 2, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1]];   // r181：兜底扩展——斜上/两格上/斜角都试，坡地旁侧全实心时仙人掌根部也能拿到地表光
     for (const d of dirs) {
       const sy = skyAt(x + d[0], y + d[1], z + d[2]) / MAX_LIGHT, ss = srcAt(x + d[0], y + d[1], z + d[2]) / MAX_LIGHT;
       if (sy > fSky) fSky = sy;
@@ -1683,15 +1820,30 @@ function pushPlantQuad(target, x, y, z, tile, h, w) {
   }
 }
 
+// 梯子面片（r188）：贴墙单面 quad（meta 墙向 0:-z 1:+x 2:+z 3:-x），离墙面 0.06 防 z-fighting；
+// 绕序保证法线朝墙外（攀爬者一侧）；光照与花草同（base×sky×src），暗矿道里不靠火把就看不见
+function pushLadderQuad(target, x, y, z, md, tile) {
+  const fSky = skyAt(x, y, z) / MAX_LIGHT, fSrc = srcAt(x, y, z) / MAX_LIGHT;
+  const t = 0.06, u0 = (tile * TILE) / (NTILE * TILE), u1 = ((tile + 1) * TILE) / (NTILE * TILE);
+  let P;
+  if (md === 0) P = [[x, y, z + t], [x + 1, y, z + t], [x + 1, y + 1, z + t], [x, y + 1, z + t]];          // 法线 +z
+  else if (md === 2) P = [[x + 1, y, z + 1 - t], [x, y, z + 1 - t], [x, y + 1, z + 1 - t], [x + 1, y + 1, z + 1 - t]];   // 法线 -z
+  else if (md === 3) P = [[x + t, y, z + 1], [x + t, y, z], [x + t, y + 1, z], [x + t, y + 1, z + 1]];      // 法线 +x
+  else P = [[x + 1 - t, y, z], [x + 1 - t, y, z + 1], [x + 1 - t, y + 1, z + 1], [x + 1 - t, y + 1, z]];    // 法线 -x
+  target.pos.push(...P[0], ...P[1], ...P[2], ...P[3]);
+  target.uv.push(u0, 0, u1, 0, u1, 1, u0, 1);
+  for (let i = 0; i < 4; i++) { target.base.push(1.0); target.sky.push(fSky); target.src.push(fSrc); }
+}
+
 // 把一个区块列（16×16×64）画成网格：不透明 / 透明（水）/ 植物三组
-function buildChunk(cx, cz) {
+function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield 一次，网格构建按帧切片
   const c = CHUNKS.get(ck(cx, cz));
   if (!c) return [];
   const opaque = { pos: [], uv: [], base: [], sky: [], src: [] };
     const translucent = { pos: [], uv: [], base: [], sky: [], src: [] };
   const plants = { pos: [], uv: [], base: [], sky: [], src: [] };
   const X0 = cx * CS, Z0 = cz * CS;
-  for (let lx = 0; lx < CS; lx++)
+  for (let lx = 0; lx < CS; lx++) {
   for (let lz = 0; lz < CS; lz++)
   for (let y = 0; y < H; y++) {
     const id = c.blocks[cidx(lx, y, lz)];
@@ -1711,7 +1863,7 @@ function buildChunk(cx, cz) {
         if (!tilt) {
           // 木杆 0.12 宽到 0.62 高 + 黄色正方体火头 0.12 见方（上下同粗，头不是长方体）
           pushSub(opaque, stick[0], stick[1], stick[2], stick[3], stick[4], stick[5], 36, 0.9, x, y, z);
-          pushSub(opaque, head[0], head[1], head[2], head[3], head[4], head[5], 37, 1.35, x, y, z);
+          pushSub(opaque, head[0], head[1], head[2], head[3], head[4], head[5], 37, 1.05, x, y, z);   // r185：火头辉光乘数 1.35→1.05——旧版乘完过曝成霓虹黄方块
         } else {
           // 斜插火把：枢轴放在墙面插入点、杆身底面对齐枢轴 → 旋转 40° 后根部仍贴墙、顶端朝开放侧倾出
           const A = Math.PI * 40 / 180;
@@ -1729,8 +1881,12 @@ function buildChunk(cx, cz) {
             ? [x + 0.44, by0 + 0.62, cfg.p0, x + 0.56, by0 + 0.74, cfg.p1]
             : [cfg.p0, by0 + 0.62, z + 0.44, cfg.p1, by0 + 0.74, z + 0.56];
           pushSubRot(opaque, stick, 36, 0.9, x, y, z, cfg.ax, cfg.ang, cfg.ox, cfg.oz, by0);
-          pushSubRot(opaque, head, 37, 1.35, x, y, z, cfg.ax, cfg.ang, cfg.ox, cfg.oz, by0);
+          pushSubRot(opaque, head, 37, 1.05, x, y, z, cfg.ax, cfg.ang, cfg.ox, cfg.oz, by0);   // r185：同竖直火把，辉光乘数降到 1.05
         }
+        continue;
+      }
+      if (def.shape === 'ladder') {
+        pushLadderQuad(plants, x, y, z, getMeta(x, y, z) & 3, def.tile);
         continue;
       }
       if (def.shape === 'bed') {
@@ -1802,7 +1958,7 @@ function buildChunk(cx, cz) {
     }
     const transparent = !!def.transparent;
     const target = (transparent && !def.cutout) ? translucent : opaque;   // cutout（玻璃/门）：alphaTest 镂空但进不透明桶，避免半透明幽灵感
-    const jitter = 0.92 + hash3(x, y, z) * 0.16;
+    const jitter = 0.985 + hash3(x, y, z) * 0.03;   // r185：逐块亮度抖动 ±8%→±1.5%——旧版相邻草块侧面与泥土侧面因抖动忽明忽暗，断崖上「草与下面泥土的光线衔接」看着像断层
     for (const f of FACES) {
       const nb = get(x + f.norm[0], y + f.norm[1], z + f.norm[2]);
       if (isOpaqueForAO(nb) && !OCCLUDERS.has(nb)) continue;      // 被不透明邻居遮挡（床/仙人掌不遮邻面，避免透洞）
@@ -1838,19 +1994,25 @@ function buildChunk(cx, cz) {
         // 顶点光平滑（smooth lighting）：取共享该角的 4 个面内格（含本格）平均，消除硬光阶梯；只在建网格时算一次，重绘零额外成本
         const uAx2 = f.norm[0] !== 0 ? 2 : 0, vAx2 = f.norm[1] !== 0 ? 2 : 1;
         const du2 = c[uAx2] === 0 ? -1 : 1, dv2 = c[vAx2] === 0 ? -1 : 1;
-        let sS = 0, sR = 0;
+        let sS = 0, sR = 0, nS = 0;
         for (let k = 0; k < 4; k++) {
           const o1 = (k & 1) ? du2 : 0, o2 = (k & 2) ? dv2 : 0;
           const cx2 = nbPos[0] + (uAx2 === 0 ? o1 : 0) + (vAx2 === 0 ? o2 : 0);
           const cy2 = nbPos[1] + (uAx2 === 1 ? o1 : 0) + (vAx2 === 1 ? o2 : 0);
           const cz2 = nbPos[2] + (uAx2 === 2 ? o1 : 0) + (vAx2 === 2 ? o2 : 0);
+          // r186：角平均只计透明/空气格——旧版把固体格的 0 光也算进平均，竖直侧面恒比顶面暗一半，
+          // 断崖上每级台阶侧面出现横向亮度断层（用户多次反馈的「侧面问题」真根因，与抖动无关）
+          if (isOpaqueForAO(get(cx2, cy2, cz2))) continue;
           sS += skyAt(cx2, cy2, cz2);
           sR += srcAt(cx2, cy2, cz2);
+          nS++;
         }
-        target.sky.push(sS / 4 / MAX_LIGHT);
-        target.src.push(sR / 4 / MAX_LIGHT);
+        target.sky.push(sS / Math.max(1, nS) / MAX_LIGHT);
+        target.src.push(sR / Math.max(1, nS) / MAX_LIGHT);
       }
     }
+  }
+  yield;   // r181：每 lx 列 yield 一次——网格构建按帧切片，不再一帧跑完整区块
   }
   const out = [];
   for (const [data, mat] of [[opaque, opaqueMat], [translucent, translucentMat], [plants, plantMat]]) {
@@ -1874,6 +2036,8 @@ function buildChunk(cx, cz) {
   }
   return out;
 }
+// r181：同步包装——rebuildAll/applyPayload/测试排干路径保持旧行为（一次跑完）
+function buildChunk(cx, cz) { const it = buildChunkGen(cx, cz); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
 const scene = new THREE.Scene();
 scene.background = makeSkyTexture();
@@ -1936,21 +2100,51 @@ function processPendingRelight(budget = 1) {
     if (pendingRelight.size >= budget) break;
   }
 }
-function processPendingMesh(budget = 2) {   // r177：3→2 → 移动时跨区块每帧网格重建尖峰更低
-  if (!pendingMesh.size) return;
-  // 按离玩家远近取前 budget 个：Set 的插入顺序是 dx=-VIEW..VIEW，玩家脚下的新区块会排在中间，
-  // 按插入顺序取会让它晚几帧才建网格（脚下地面短暂不可见）
+// r181：网格重建成切片作业——buildChunkGen 每 lx 列 yield；游戏内 processPendingMesh(budget, sliceMs)
+// 在毫秒预算内把每个作业往前推一列（单区块网格原为 15-30ms 同步大块，跨区块一帧最多 3 个 → 顿卡主因之一）；
+// sliceMs=0（测试排干/rebuildAll 等同步路径）时照旧一次跑完。
+const meshJobs = new Map();   // key → { it }
+function processPendingMesh(budget = 2, sliceMs = 0) {
+  if (!pendingMesh.size && !meshJobs.size) return;
+  const t0 = performance.now();
+  const over = () => sliceMs > 0 && performance.now() - t0 >= sliceMs;
+  const finish = (key, value) => {
+    meshJobs.delete(key);
+    const g = chunkGroups.get(key);
+    if (!g) return;                       // 网格已卸载：丢弃作业结果
+    for (const m of g.children) if (m.geometry && m.geometry.dispose) m.geometry.dispose();
+    g.children.length = 0;
+    g.add(...value);
+    for (const m of g.children) paintMesh(m);
+  };
+  let done = 0;
+  for (const [key, job] of [...meshJobs]) {          // 1) 推进已开始的作业
+    if (done >= budget || over()) break;
+    if (sliceMs > 0) {
+      const r = job.it.next();
+      if (r.done) { finish(key, r.value); done++; }
+    } else {
+      let r = job.it.next(); while (!r.done) r = job.it.next();
+      finish(key, r.value); done++;
+    }
+  }
+  if (!pendingMesh.size || done >= budget || over()) return;
+  // 2) 开新作业：按离玩家远近取（Set 插入顺序会让脚下新区块晚几帧才建网格）
   const pcx = Math.floor(pos.x / CS), pcz = Math.floor(pos.z / CS);
   const items = [...pendingMesh].map(k => {
     const p = k.split(',');
     return { k, d: Math.abs(+p[0] - pcx) + Math.abs(+p[1] - pcz) };
   }).sort((a, b) => a.d - b.d);
-  let n = 0;
   for (const it of items) {
+    if (done >= budget || over() || meshJobs.size >= 3) break;
+    if (lightPendingKeys.has(it.k)) continue;   // r184：光未完成先不建网格（留在队列下一帧再试），避免烘焙不完整光
     pendingMesh.delete(it.k);
+    if (!CHUNKS.has(it.k)) continue;                 // 排队期间区块被卸载
     const p = it.k.split(',');
-    rebuildChunk(+p[0], +p[1]);         // 网格已卸载时自动跳过
-    if (++n >= budget) break;
+    const gIt = buildChunkGen(+p[0], +p[1]);
+    if (sliceMs > 0) meshJobs.set(it.k, { it: gIt });
+    else { let r = gIt.next(); while (!r.done) r = gIt.next(); finish(it.k, r.value); }
+    done++;
   }
 }
 function rebuildChunk(cx, cz) {
@@ -1984,10 +2178,11 @@ function ensureChunks(px, pz, immediate = true) {
     loadChunkNow(cx, cz, fresh);
   }
   if (fresh.length) {                     // 新区块：天光/光源只按新区块与其边界重算（relightFresh），网格与相邻区块都排队逐帧更新
-    relightFresh(fresh);
+    enqueueLightJob(fresh);   // r181：列扫描同步 + BFS 传播按帧切片（旧版当帧全跑是跨区块顿卡主因）
     for (const [cx, cz] of fresh) {
+      // r183：新区块不再连带重建四邻网格——邻块朝新区块的面要么被实心格埋住（不可见）、
+      // 要么朝空气（本就应画），几何上无需重建；去掉每加载一区块 4 次整块 mesh 重建的卡顿源
       pendingMesh.add(ck(cx, cz));
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = ck(cx + dx, cz + dz); if (chunkGroups.has(nk)) pendingMesh.add(nk); }
     }
   }
   for (const [key, g] of chunkGroups) {
@@ -2000,7 +2195,7 @@ function ensureChunks(px, pz, immediate = true) {
   }
   for (const key of [...genQueue]) {
     const p = key.split(','), gx = +p[0], gz = +p[1];
-    if (Math.abs(gx - pcx) > VIEW || Math.abs(gz - pcz) > VIEW) genQueue.delete(key);
+    if (Math.abs(gx - pcx) > VIEW || Math.abs(gz - pcz) > VIEW) { genQueue.delete(key); deferSince.delete(key); }
   }
   for (const [key, c] of CHUNKS) {
     if (c.dirty) continue;                // 玩家改过的区块必须留着（否则改动丢失）
@@ -2011,6 +2206,7 @@ function ensureChunks(px, pz, immediate = true) {
       CHUNKS.delete(key);
     }
   }
+  coInvalidate();   // r181：卸载了区块，chunkOfM 的单条目缓存可能指向已删记录
 }
 function loadChunkNow(cx, cz, freshList) {
   const key = ck(cx, cz);
@@ -2035,26 +2231,39 @@ function loadChunkNow(cx, cz, freshList) {
   }
 }
 // 远处区块按帧分批生成（每帧最多 budget 个），优先靠近玩家的
-function processGenQueue(budget = 2) {   // r177：3→2 → 移动时跨区块每帧生成尖峰更低
+const deferSince = new Map();   // r181：genQueue 键被跳过等待 preGen 的帧计数（超 20 帧回退同步生成，worker 卡死兜底）
+function processGenQueue(budget = 2, capMs = Infinity) {   // r177：3→2 → 移动时跨区块每帧生成尖峰更低；r187：主循环传 4ms 时间闸（慢机器上区块生成也不挤占帧预算）；显式排空/立即路径默认不设闸
   if (!genQueue.size) return;
+  const t0 = performance.now();
   const pcx = Math.floor(pos.x / CS), pcz = Math.floor(pos.z / CS);
   const items = [...genQueue].map(k => {
     const p = k.split(',');
     return { k, cx: +p[0], cz: +p[1], d: Math.abs(+p[0] - pcx) + Math.abs(+p[1] - pcz) };
-  }).sort((a, b) => a.d - b.d);
+  }).sort((a, b) => (a.d - b.d) || (a.k < b.k ? -1 : 1));   // r187：同距按 key 定序——队列处理顺序完全确定，worker 派发与补派不再受 Set 迭代顺序影响
   const fresh = [];
   let n = 0;
+  let skips = 0;
   for (const it of items) {
+    if (performance.now() - t0 > capMs) break;   // r187：时间闸——本帧预算用完就留到下一帧，队列不积压也不挤帧
+    // r181：worker 可用但预生成没就绪 → 先就地补派一个（同步桩立即送达；真 worker 异步、无害）；
+    // 仍未就绪 → 本帧跳过、留在队列（主线程同步 genChunk 是跨区块顿卡主因之一）；
+    // 安全阀：同一区块跳过超过 20 帧（worker 异常/卡死）回退同步生成，避免世界破洞
+    if (!preGen.has(it.k) && workerOK) {
+      dispatchWorker(it.cx, it.cz);
+      if (!preGen.has(it.k)) {
+        const d = (deferSince.get(it.k) || 0) + 1;
+        deferSince.set(it.k, d);
+        if (d <= 20) { skips++; continue; }
+      }
+    }
+    deferSince.delete(it.k);
     genQueue.delete(it.k);
     loadChunkNow(it.cx, it.cz, fresh);
     if (++n >= budget) break;
   }
   if (fresh.length) {
-    relightFresh(fresh);
-    for (const [cx, cz] of fresh) {
-      pendingMesh.add(ck(cx, cz));
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nk = ck(cx + dx, cz + dz); if (chunkGroups.has(nk)) pendingMesh.add(nk); }
-    }
+    enqueueLightJob(fresh);   // r181：列扫描同步 + BFS 传播按帧切片（旧版当帧全跑是跨区块顿卡主因）
+    for (const [cx, cz] of fresh) pendingMesh.add(ck(cx, cz));   // r184：不再连锁重建四邻网格（与 r183 updateChunks 路径同理：邻块面向新块的面要么埋在实体里要么本就应画）；边界光照变化由光作业完成后的 repaint 覆盖
   }
 }
 // ---------- r175：Web Worker 多线程地形生成 ----------
@@ -2087,6 +2296,17 @@ function onWorkerChunk(data) {
   const w = workerInFlight.get(key);
   if (w) { w._busy = false; workerInFlight.delete(key); }
 }
+function dispatchWorker(cx, cz) {   // r181：单个派发（updatePreGen 与 processGenQueue 补派共用）
+  const key = ck(cx, cz);
+  if (!workerOK || CHUNKS.has(key) || preGen.has(key) || workerInFlight.has(key)) return false;
+  const w = workers.find(x => !x._busy);
+  if (!w) return false;
+  w._busy = true;
+  workerInFlight.set(key, w);
+  try { w.postMessage({ cx, cz, id: key, seed: WSEED }); }   // r178：世界种子传给 worker
+  catch (e) { w._busy = false; workerInFlight.delete(key); workerOK = false; return false; }
+  return true;
+}
 function updatePreGen() {
   if (!workerOK) return;
   const pcx = Math.floor(pos.x / CS), pcz = Math.floor(pos.z / CS);
@@ -2099,15 +2319,10 @@ function updatePreGen() {
     cand.push({ cx, cz, key, d: Math.max(Math.abs(dx), Math.abs(dz)) });
   }
   cand.sort((a, b) => a.d - b.d);
-  const busy = workers.filter(w => !w._busy);
   let dispatched = 0;
   for (const c of cand) {
-    if (!busy.length || dispatched >= 3) break;                 // 每帧最多派发 3 个（避免消息洪水）
-    const w = busy.shift();
-    w._busy = true;
-    workerInFlight.set(c.key, w);
-    try { w.postMessage({ cx: c.cx, cz: c.cz, id: c.key, seed: WSEED }); }   // r178：世界种子传给 worker
-    catch (e) { w._busy = false; workerInFlight.delete(c.key); workerOK = false; return; }
+    if (dispatched >= 3) break;                        // 每帧最多派发 3 个（避免消息洪水）
+    if (!dispatchWorker(c.cx, c.cz)) break;            // 无空闲 worker → 本帧停止派发
     dispatched++;
   }
   // 缓存淘汰：preGen 超过 48 个时丢掉最远的（玩家可能已走远）
@@ -2123,6 +2338,8 @@ function makeSkyTexture() {
   return new THREE.CanvasTexture(cv);
 }
 function paintSky(elev) {
+  // 水下视图时 scene.background 被换成纯色 Color（无 image 画布）：天空隐藏，跳过绘制防崩溃
+  if (!scene.background || !scene.background.image) return;
   const dusk = clamp(1 - Math.abs(elev) * 4, 0, 1) * (elev > -0.2 ? 1 : 0.4);
   const day = clamp(elev, 0, 1);
   const zen = [127 + day * 0, 183, 255].map((v, i) => v);
@@ -2226,7 +2443,7 @@ function phaseOf(t) {
 }
 function applyDay() {
   const e = sunElev();
-  const scale = clamp(0.32 + e * 0.85, 0.36, 1.05);   // r176：夜天光下限 0.3→0.36，夜晚整体更亮一点（白天不受影响）
+  const scale = clamp(0.30 + e * 0.85, 0.14, 1.05);   // r186：夜天光下限 0.20→0.14（用户反馈夜晚再暗一点；白天不受影响）
   const dusk = clamp(1 - Math.abs(e) * 2.5, 0, 1);   // 晨昏窗口加宽：晚霞/朝霞持续时间更长
   const tint = dusk > 0.05 ? [1 + dusk * 0.18, 1 - dusk * 0.08, 1 - dusk * 0.28] : [1, 1, 1];   // 夜冷改由 paintMesh 色温承担（天光分量偏冷），避免双重冷
   sky = { scale: scale * (weather === 'storm' ? 0.62 : weather === 'rain' ? 0.8 : 1), tint };   // r170 雨天/雷暴压暗天光
@@ -2273,11 +2490,11 @@ function paintMesh(m) {
   const base = m.userData.base, skyv = m.userData.sky, srcv = m.userData.src;
   if (!base) return;   // 树叶内芯等静态顶点色网格不参与光照重绘
   const col = m.geometry.attributes.color.array;
-  const dayF = clamp(sky.scale, 0.25, 1.05);
+  const dayF = clamp(sky.scale, 0.14, 1.05);   // r186：与 applyDay 夜下限同步 0.25→0.14
   for (let i = 0; i < base.length; i++) {
-    const Ls = skyv[i] * dayF, Lr = srcv[i];          // 天光分量 / 光源分量分开（色温与夜下限各自生效）
-    const L = Math.pow(Math.max(Ls, Lr), 0.62);       // r176：gamma 再提亮（0.72→0.62）——光源更强、夜晚天光也更亮（环境光底不变，矿洞不全黑）
-    const b = clamp(base[i] * (0.12 + 0.88 * L), 0.02, 1.3);   // 环境光底 0.12：矿洞保留一点微光不至于全黑
+    const Ls = skyv[i] * dayF, Lr = srcv[i] * 1.3;    // 天光分量 / 光源分量分开；r183：光源分量 ×1.3（用户反馈光源方块发光强度偏低）
+    const L = Math.pow(Math.max(Ls, Lr), 0.75);      // r186：gamma 0.70→0.75——夜晚/封闭空间再暗一点（中间调压暗）
+    const b = clamp(base[i] * (0.06 + 0.94 * L), 0.02, 1.3);   // r186：环境光底 0.10→0.06——封闭矿洞更黑但不死黑
     const w = Lr + Ls;                                 // 色温：天光微冷、光源暖，按占比混合（冷度收敛避免白桦发灰）
     const tr = w > 0 ? (1.08 * Lr + 0.86 * Ls) / w : 1;
     const tg = w > 0 ? (0.96 * Lr + 0.93 * Ls) / w : 1;
@@ -2298,10 +2515,11 @@ function applyLight(immediate = false) {
   repaintQueue = [...chunkGroups.keys()];
   if (immediate) processRepaint(1e9);
 }
-function processRepaint(budget = 10) {
+function processRepaint(budget = 10, capMs = Infinity) {   // r187：主循环传 4ms 时间闸——昼夜重绘在慢机器上也只吃 4ms/帧；显式排空/立即路径默认不设闸
   if (!repaintQueue.length) return;
+  const t0 = performance.now();
   let n = 0;
-  while (repaintQueue.length && n < budget) { repaintChunk(repaintQueue.shift()); n++; }
+  while (repaintQueue.length && n < budget && performance.now() - t0 < capMs) { repaintChunk(repaintQueue.shift()); n++; }
 }
 applyDay();
 
@@ -2559,7 +2777,14 @@ function sleepAtBed(x, y, z) {
 let fishing = null, bobberMesh = null, fishLine = null;
 function ensureFishingMeshes() {
   if (bobberMesh) return;
-  bobberMesh = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshLambertMaterial({ color: 0xd23f2e }));
+  // r185：浮漂改实体浮漂组（上红下白双色漂身 + 垂下的灰色细钩，原版样式）；场景无动态灯光，
+  // 旧版 MeshLambertMaterial 红球在无灯场景渲染成黑球 → 全部换 MeshBasicMaterial
+  bobberMesh = new THREE.Group();
+  const floatTop = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd23f2e }));
+  const floatBot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf0ece2 }));
+  const hookRod = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.55, 0.02), new THREE.MeshBasicMaterial({ color: 0x9a9a9a }));
+  hookRod.position.y = -0.32;
+  bobberMesh.add(floatTop, floatBot, hookRod);
   bobberMesh.visible = false; scene.add(bobberMesh);
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
@@ -2579,10 +2804,22 @@ function updateFishing(dt) {
   const f = fishing;
   if (f.phase === 'fly') {
     f.v.y -= 18 * dt; f.p.addScaledVector(f.v, dt);
-    if (get(Math.floor(f.p.x), Math.floor(f.p.y), Math.floor(f.p.z)) === WATER || f.p.y <= 4) { f.phase = 'float'; f.t = 2 + Math.random() * 5; }
+    if (get(Math.floor(f.p.x), Math.floor(f.p.y), Math.floor(f.p.z)) === WATER || f.p.y <= 4) { f.phase = 'float'; f.t = 4 + Math.random() * 8; }   // r185：等待 4-12 秒（旧版 2-7 秒太快，没钓鱼味）
   } else {
     f.t -= dt;
-    if (f.t <= 0) { addItem(129, 1); toast('钓上了鱼！'); uiSound.eat(); clearFishing(); return; }
+    if (f.t <= 0) {
+      // r185 原版式渔获表：78% 鱼（25% 概率两条）/ 17% 杂物（木棍、线、腐肉、羽毛）/ 5% 一大群鱼（三条）
+      const r = Math.random();
+      if (r < 0.78) { addItem(129, Math.random() < 0.25 ? 2 : 1); toast('钓上了鱼！'); }
+      else if (r < 0.95) {
+        const j = Math.random();
+        if (j < 0.3) { addItem(104, 1 + Math.floor(Math.random() * 2)); toast('钓上了木棍……'); }
+        else if (j < 0.6) { addItem(132, 1 + Math.floor(Math.random() * 3)); toast('钓上了线……'); }
+        else if (j < 0.8) { addItem(118, 1); toast('钓上了腐肉……'); }
+        else { addItem(119, 1 + Math.floor(Math.random() * 2)); toast('钓上了羽毛……'); }
+      } else { addItem(129, 3); toast('钓到一大群鱼！'); }
+      uiSound.eat(); clearFishing(); return;
+    }
   }
   bobberMesh.position.copy(f.p);
   const dir = rayDir();
@@ -2644,8 +2881,14 @@ function update(dt) {
   }
   window.__mcMove = { fwd, right, mx, mz, move: { x: vel.x * dt, z: vel.z * dt }, vel: { x: vel.x, y: vel.y, z: vel.z }, sprint };
 
+  const cellIdL = get(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z));
+  const onLadder = !fly && BLOCKS[cellIdL] && BLOCKS[cellIdL].shape === 'ladder';   // r188：中心格踩在梯子上 = 攀爬态
+
   if (fly) {
     vel.y = (keys.Space ? 1 : 0) * 6 - (sneak ? 1 : 0) * 6;   // 飞行：Space 上升，Shift（潜行）下降
+  } else if (onLadder) {
+    // 梯子（r188）：Space 爬升 / Shift 下爬 / 静止缓慢下滑；peakY 重置 → 爬梯不累计摔落高度
+    vel.y = keys.Space ? 3.0 : (sneak ? -2.4 : -0.5);
   } else if (inWater) {
     // 原版式水中竖直：每 tick 按 drag 0.8 衰减（入水时的下落速度很快被吃掉），按跳跃＝上浮（每 tick +0.7 → 终端约 3.5 格/秒），不按则缓慢下沉（每 tick -0.4 → 约 -2 格/秒）
     vel.y *= Math.pow(0.8, dt * 20);
@@ -2660,7 +2903,7 @@ function update(dt) {
     if (keys.Space && (onGround || (leavingWater && nearShore))) { vel.y = leavingWater && !onGround ? 7 : 8.8; onGround = false; if (!creative) exhaustion += 0.1; }   // 原版：跳跃消耗 0.1 exhaustion（创造模式不消耗）
     vel.y = Math.max(vel.y - 24 * dt, -40);
   }
-  if (inWater) peakY = pos.y; else if (!fly) peakY = Math.max(peakY, pos.y);   // r169 bugfix：入水重置摔落高度，杜绝深水中 peakY 累计、出水着地「幻摔」扣血
+  if (inWater || onLadder) peakY = pos.y; else if (!fly) peakY = Math.max(peakY, pos.y);   // r169 bugfix：入水重置摔落高度，杜绝深水中 peakY 累计、出水着地「幻摔」扣血；r188：梯上同样重置
 
   const ticksTotal = Math.hypot(vel.x, vel.z) * dt;
   const steps = Math.max(1, Math.ceil(ticksTotal / 0.4));
@@ -2765,7 +3008,7 @@ function update(dt) {
       regenTick += dt;
       if (regenTick >= (hunger >= 20 ? 0.5 : 4)) { regenTick = 0; health = Math.min(20, health + 1); }
     } else regenTick = 0;
-    if (headUnderwater()) { oxygen = Math.max(0, oxygen - dt * 2.5); if (oxygen <= 0 && performance.now() - lastDamage > 1000) damagePlayer(1, '溺水'); }
+    if (headUnderwater()) { oxygen = Math.max(0, oxygen - dt * 1.67); if (oxygen <= 0 && performance.now() - lastDamage > 1000) damagePlayer(1, '溺水'); }   // r186：水下氧气消耗 2.5→1.67（÷1.5，掉得慢一点）
     else oxygen = Math.min(20, oxygen + dt * 5);
   } else oxygen = 20;
 
@@ -3307,6 +3550,7 @@ const RECIPES = [
   { p: [[6, 6, 6], [6, null, 6], [6, 6, null]], out: { id: 33, count: 1 } },   // 箱子：8 木板围一圈（缺角图案）
   { p: [[6, 6], [6, 6], [6, 6]], out: { id: 26, count: 2 } },                  // 门：6 木板 2×3 → 2 扇（原版）
   { p: [[30, 30, 30], [6, 6, 6]], out: { id: 37, count: 1 } },                 // 床：上排 3 羊毛 + 下排 3 木板 → 1 张床（原版，需工作台）
+  { p: [[104, 0, 104], [104, 0, 104], [104, 104, 104]], out: { id: 68, count: 3 } },   // 梯子（r188）：7 木棍 → 3 梯（原版配方，需工作台）
   // 新内容配方：剪刀（原版对角摆法 + 横排简化）、打火石、金苹果（工作台）、雪块→雪层
   { p: [[null, 108], [108, null]], out: { id: 126, count: 1 } },               // 剪刀：2 铁锭对角（原版）
   { p: [[108, 108]], out: { id: 126, count: 1 } },                             // 剪刀简化：2 铁锭横排
@@ -3821,8 +4065,9 @@ const armor = [null, null, null, null];   // 头盔 / 胸甲 / 护腿 / 靴子
 const ICON_PX = {
   heart: [[1,0],[2,0],[4,0],[5,0],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[1,4],[2,4],[3,4],[4,4],[5,4],[2,5],[3,5],[4,5],[3,6]],
   absorb: [[1,0],[2,0],[4,0],[5,0],[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[0,2],[1,2],[2,2],[3,2],[4,2],[5,2],[6,2],[0,3],[1,3],[2,3],[3,3],[4,3],[5,3],[6,3],[1,4],[2,4],[3,4],[4,4],[5,4],[2,5],[3,5],[4,5],[3,6]],   // 吸收黄心（与心形同像素）
-  food:  [[2,0],[3,0],[4,0],[1,1],[2,1],[3,1],[4,1],[1,2],[2,2],[3,2],[4,2],[5,2],[1,3],[2,3],[3,3],[4,3],[5,3],[2,4],[3,4],[4,4],[5,4],[2,5],[3,5],[5,5],[6,5],[5,6],[6,6]],
-  bubble: [[2,1],[3,1],[4,1],[1,2],[5,2],[1,3],[5,3],[2,4],[3,4],[4,4]],
+  // r183：鸡腿与气泡重画到同一 7×7 包围盒（旧版鸡腿形状歪、气泡偏小导致两排不对齐）
+  food:  [[3,0],[4,0],[5,0],[2,1],[3,1],[4,1],[5,1],[2,2],[3,2],[4,2],[5,2],[6,2],[2,3],[3,3],[4,3],[5,3],[6,3],[3,4],[4,4],[5,4],[6,4],[5,5],[6,5],[6,6],[7,6],[7,7]],
+  bubble: [[3,0],[4,0],[5,0],[2,1],[3,1],[4,1],[5,1],[6,1],[2,2],[3,2],[4,2],[5,2],[6,2],[2,3],[3,3],[4,3],[5,3],[6,3],[2,4],[3,4],[4,4],[5,4],[6,4],[3,5],[4,5],[5,5]],
   armor: [[0,1],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[0,2],[6,2],[0,3],[6,3],[1,4],[5,4],[2,5],[4,5],[3,6]],
 };
 const ICON_COLOR = { heart: '#e0362e', absorb: '#e8c84a', food: '#d8922f', bubble: '#9adcf5', armor: '#b8bfc6' };
@@ -4372,6 +4617,12 @@ function tryPlace() {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     m = fx < -0.5 ? 1 : fx > 0.5 ? 3 : fz < -0.5 ? 0 : 2;
   }
+  if (s.id === 68) {                       // 梯子（r188）：只贴侧壁（点击面法线水平），meta = 墙方向 0:-z 1:+x 2:+z 3:-x
+    if (hit.axis[1] !== 0) return;         // 顶/底面不贴
+    const wx = -hit.axis[0], wz = -hit.axis[2];
+    m = wz === -1 ? 0 : wx === 1 ? 1 : wz === 1 ? 2 : 3;
+    if (!isSolid(get(tx + wx, ty, tz + wz))) return;   // 墙侧必须有实体方块支撑（原版）
+  }
   if (s.id === 26) {                       // 橡木门：原版 1×2 竖直，朝向随摆放角度
     const curAbove = get(tx, ty + 1, tz);
     if (curAbove !== AIR && curAbove !== WATER) return;
@@ -4642,6 +4893,8 @@ function setBlock(x, y, z, v, m = 0) {
   }
   // 只有光源（荧石/火把/燃烧的熔炉）需要 17 格半径；普通方块放置/破坏的天光阴影在 9 格内就收敛
   touch(x, y, z, LIGHT_SRC[v] || LIGHT_SRC[prev] || (v === 32 || prev === 32) ? 17 : 9);
+  // r189 流动水：水格变化（新增/移除）触发自身与六邻进入活跃队列（原版「邻格更新」驱动）
+  if (v === WATER || prev === WATER) { waterTouched.add(wkey(x, y, z)); scheduleWaterAround(x, y, z); }
 }
 function touch(x, y, z, R = 17) {
   relightArea(x, y, z, R);                      // 光照变化会传到相邻区块（光源 14 级衰减）
@@ -4649,6 +4902,88 @@ function touch(x, y, z, R = 17) {
   // 被改动的那个区块是最近的 → 同一帧内就会更新
   const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) pendingMesh.add(ck(cx + dx, cz + dz));
+}
+
+// ---------- r189 流动水（参照原版设计：水源 + 水平等级 1..7 衰减 + 垂直下落；活跃队列 + 每帧预算） ----------
+// meta 语义：0 = 水源（海洋/湖泊静态体，永不消亡）；1..7 = 流动水（数字越大离水源越近：邻水源格=7，第 7 格远=1，
+// 1 级不再水平扩张——对应原版最大流距 7 格）；下落水柱格统一 7（下落不衰减）。
+// 存活规则（原版溯源思路）：流动格仅当「上方是水」或「四水平邻格中有水位比自己大（水源记 8）」时存活，
+// 否则变回空气并向邻格继续传播消亡链；水源格不受存活约束。
+const waterActive = new Set();
+const waterOrder = [];                 // FIFO 序：保证后入队的玩家操作（如断源消亡链）不被先入队的持续涌水插队饿死
+let waterOrderIdx = 0;
+// 只模拟「玩家触发过」的水体（放置/破坏水格及其扩散链）：天然海洋/湖永不入队——
+// 否则天然湖缘的悬空落水会形成自持循环，既视觉 weird 又把每帧预算占满、饿死玩家水体的更新（严查 bug 轮根因）
+const waterTouched = new Set();
+const wkey = (x, y, z) => x + ',' + y + ',' + z;
+function scheduleWater(x, y, z) {
+  if (y < 0 || y >= H) return;
+  if (!chunkOf(x, z)) return;                       // 未加载区块不模拟；加载后由 setBlock 钩子重新触发
+  if (!waterTouched.has(wkey(x, y, z))) return;     // 未触发的水格不模拟
+  const k = wkey(x, y, z);
+  if (!waterActive.has(k)) { waterActive.add(k); waterOrder.push(k); }
+}
+function scheduleWaterAround(x, y, z) {
+  scheduleWater(x, y, z);
+  scheduleWater(x + 1, y, z); scheduleWater(x - 1, y, z);
+  scheduleWater(x, y + 1, z); scheduleWater(x, y - 1, z);
+  scheduleWater(x, y, z + 1); scheduleWater(x, y, z - 1);
+}
+const WATER_DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// 水体批量变化走轻量写：不逐格同步 relight（relightBox 是全列扫描，爆发期逐格跑必顿卡——性能红线），
+// 改为把受影响区块记入脏集，每帧最多处理 1 个区块的重照；网格脏集并入 pendingMesh（本身逐帧限流）。
+const waterDirtyChunks = new Set();
+function waterRawSet(x, y, z, v, m) {
+  if (v === WATER) waterTouched.add(wkey(x, y, z));   // 模拟自身写出的水格视为已触发（扩散链）
+  set(x, y, z, v);
+  setMeta(x, y, z, m);
+  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  waterDirtyChunks.add(ck(cx, cz));
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) pendingMesh.add(ck(cx + dx, cz + dz));
+  scheduleWaterAround(x, y, z);
+}
+function waterUpdate(x, y, z) {
+  if (!waterTouched.has(wkey(x, y, z))) return;   // 天然水体不模拟
+  if (get(x, y, z) !== WATER) return;
+  const lv = getMeta(x, y, z);
+  if (lv === 0) {                                   // 水源：水平四邻空气铺 7 级水 + 正下方空气下落；自身不再入队
+    for (const [dx, dz] of WATER_DIR4) if (get(x + dx, y, z + dz) === AIR) waterRawSet(x + dx, y, z + dz, WATER, 7);
+    if (get(x, y - 1, z) === AIR) waterRawSet(x, y - 1, z, WATER, 7);
+    return;
+  }
+  // 流动水：先判存活
+  let sup = get(x, y + 1, z) === WATER;
+  if (!sup) {
+    for (const [dx, dz] of WATER_DIR4) {
+      if (get(x + dx, y, z + dz) !== WATER) continue;
+      const nl = getMeta(x + dx, y, z + dz);
+      if ((nl === 0 ? 8 : nl) > lv) { sup = true; break; }
+    }
+  }
+  if (lv === 0) return;   // 水源（海洋/湖/玩家源）永不消亡：原版语义，且避免天然水体被衰变链误删
+  if (!sup) { waterRawSet(x, y, z, AIR, 0); return; }   // 消亡：邻格重新入队，衰变链继续
+  if (get(x, y - 1, z) === AIR && get(x, y + 1, z) !== WATER) { waterRawSet(x, y - 1, z, WATER, 7); waterRawSet(x, y, z, AIR, 0); return; }   // 下落优先：仅「上方无水」的悬空格整格下移（水柱保持连通不无限补给）
+  if (lv > 1) for (const [dx, dz] of WATER_DIR4) if (get(x + dx, y, z + dz) === AIR) waterRawSet(x + dx, y, z + dz, WATER, lv - 1);
+}
+function updateWater() {
+  if (waterActive.size === 0 && waterDirtyChunks.size === 0) return;
+  const t0 = performance.now();
+  let n = 0;
+  while (waterOrderIdx < waterOrder.length) {      // FIFO：预算耗尽即 break，游标留到下一帧；整轮扫完才重置游标
+    const k = waterOrder[waterOrderIdx++];
+    if (!waterActive.has(k)) continue;             // 已被消亡/合并移除的过期条目
+    waterActive.delete(k);
+    const p = k.split(',');
+    waterUpdate(+p[0], +p[1], +p[2]);
+    if (++n >= 400 || performance.now() - t0 > 2.5) break;
+  }
+  if (waterOrderIdx === waterOrder.length) { waterOrder.length = 0; waterOrderIdx = 0; }
+  if (waterDirtyChunks.size) {                      // 每帧 1 个区块重照（视觉滞后于水扩散可接受，原版光照亦非即时）
+    const k = waterDirtyChunks.values().next().value;
+    waterDirtyChunks.delete(k);
+    const p = k.split(','), cx = +p[0], cz = +p[1];
+    relightArea(cx * CS, 0, cz * CS, 9);
+  }
 }
 
 // ---------- 昼夜切换 / 存档 ----------
@@ -4731,7 +5066,7 @@ async function pickOpenFile() {             // 每次都弹窗口；用户取消
 }
 function resetGame() {                    // 重置：重新生成世界 + 清空生物/掉落物/玩家状态
   for (const g of chunkGroups.values()) scene.remove(g);   // 清空区块网格与数据（旧世界的建筑必须消失）
-  chunkGroups.clear(); CHUNKS.clear(); pendingMesh.clear(); genQueue.clear(); pendingRelight.clear(); repaintQueue = [];
+  chunkGroups.clear(); CHUNKS.clear(); pendingMesh.clear(); genQueue.clear(); pendingRelight.clear(); lightPendingKeys.clear(); repaintQueue = []; coInvalidate();
   preGen.clear();                              // r175：旧世界的预生成区块作废（worker 本身无状态，保留复用）
   for (const w of workerInFlight.values()) w._busy = false;
   workerInFlight.clear();
@@ -4774,7 +5109,7 @@ async function saveGame() {
       dirty.push([+kp[0], +kp[1], rleEncode(c.blocks), rleEncode(c.meta)]);
     }
     const payload = {
-      ver: 7, h: H, cs: CS, water: WATER_LEVEL,
+      ver: 8, h: H, cs: CS, water: WATER_LEVEL,
       chunks: dirty,
       pos: [pos.x, pos.y, pos.z], yaw, pitch, fly, dayTicks, creative, slot,
       spawn: [SPAWN.x, SPAWN.y, SPAWN.z],
@@ -4870,11 +5205,13 @@ async function loadGame() {
 function applyPayload(p) {
   // bug 修复：格式不认识时必须在清世界**之前**返回——旧版先把 chunkGroups/CHUNKS 全清了才发现
   // 读出的 JSON 不是存档（比如选错了文件），当前世界被整个清空、只剩提示文字
-  const okWorld = p && ((p.ver >= 7 && Array.isArray(p.chunks)) || (p.w && p.d && (p.h === H || p.h === 64)));   // r169：H 加高到 96 后旧 64 高固定档也放行（下面按旧高度补空气）
+  // r186：ver 7 及更早的档地形参数（海平面 13）与新地形不兼容，直接拒绝而不是读出残缺世界
+  if (p && p.ver !== undefined && p.ver < 8) { saveStatus.textContent = '旧存档版本过旧（r186 地形重做不兼容），请开新档'; return; }
+  const okWorld = p && ((p.ver >= 8 && Array.isArray(p.chunks)) || (p.w && p.d && (p.h === H || p.h === 64)));   // r169：H 加高到 96 后旧 64 高固定档也放行（下面按旧高度补空气）
   if (!okWorld) { saveStatus.textContent = '存档格式不认识，无法加载世界'; return; }
-  // 世界还原：ver 7 只还原改过的区块；旧版（ver ≤ 6）是固定世界，逐格转成区块
+  // 世界还原：ver ≥ 8 只还原改过的区块；旧版（ver ≤ 6）是固定世界，逐格转成区块
   for (const g of chunkGroups.values()) scene.remove(g);
-  chunkGroups.clear(); CHUNKS.clear(); pendingMesh.clear(); genQueue.clear(); pendingRelight.clear(); repaintQueue = [];
+  chunkGroups.clear(); CHUNKS.clear(); pendingMesh.clear(); genQueue.clear(); pendingRelight.clear(); lightPendingKeys.clear(); repaintQueue = []; coInvalidate();
   preGen.clear();                              // r175：旧世界的预生成区块作废（worker 本身无状态，保留复用）
   for (const w of workerInFlight.values()) w._busy = false;
   workerInFlight.clear();
@@ -5645,7 +5982,7 @@ function renderStatsPanel() {
   ].join('\n');
 }
 function openStatsPanel() { statsOpenFlag = true; document.exitPointerLock(); uiSound.open(); renderStatsPanel(); }
-function closeStatsPanel() { if (!statsOpenFlag) return; statsOpenFlag = false; uiSound.close(); }
+function closeStatsPanel() { if (!statsOpenFlag) return; statsOpenFlag = false; uiSound.close(); renderStatsPanel(); }   // r186：关闭时同步隐藏面板 DOM（旧版只清 flag 不隐藏 → 面板永远挡在屏幕上占用指针，ESC 也「关不掉」）
 
 // 暂停菜单 → 设置 / 统计 按钮
 {
@@ -5671,13 +6008,14 @@ function loop(now) {
   // 流式世界：玩家跨区块时加载新区块 / 卸载远处区块；云跟随玩家（无限地图下云不会消失）
   const pcx = Math.floor(pos.x / CS), pcz = Math.floor(pos.z / CS);
   if (pcx !== lastChunkX || pcz !== lastChunkZ) { lastChunkX = pcx; lastChunkZ = pcz; ensureChunks(pos.x, pos.z, false); }
-  processGenQueue(settings.genBudget);          // r172：每帧流式生成区块上限改为设置项（默认 3；调低更流畅、填充更慢）
+  processGenQueue(settings.genBudget, 4);      // r172：每帧流式生成区块上限改为设置项（默认 3；调低更流畅、填充更慢）；r187：4ms 时间闸
   updatePreGen();                              // r175：后台线程预生成玩家周围区块（worker 可用时填 preGen，loadChunkNow 命中即用）
-  processPendingMesh(3);                       // 每帧最多重建 3 个「光照波及」的相邻区块网格
+  processPendingLight(3);                      // r181：光传播（环种子+全光源+BFS）按帧切片——旧版跨区块当帧全跑 10-20ms
+  processPendingMesh(2, 6);                    // r181：网格重建按 6ms 预算切片推进（旧版一帧最多 3 个整区块 15-30ms 同步）
   processPendingRelight(1);                    // 每帧清 1 个「含光源区块被丢弃」后周围残留的亮度
-  processRepaint(6);                           // r172：8→6，昼夜周期重绘摊得更平，降低每 15s 一次的周期性尖峰
+  processRepaint(6, 4);                        // r172：8→6，昼夜周期重绘摊得更平；r187：4ms 时间闸
   clouds.position.x = pos.x; clouds.position.z = pos.z;
-  if (started && !uiPause) updateMining(dt);
+  if (started && !uiPause) { updateMining(dt); updateWater(); }
   // r169：准星选中方块描边跟随（界面打开/未开始时隐藏）
   if (started && !uiPause) {
     const selHit = ray();
@@ -5735,7 +6073,6 @@ window.__mc = {
   creativeIds: () => creativeFiltered(), creativeCategoryOf: (id) => creativeCategory(id), renderInvRef: () => renderInv(),
   spawnRef: () => SPAWN,
   surfaceHeightRef: (x, z) => surfaceHeight(x, z),
-  canyonAtRef: (x, z) => canyonAt(x, z),
   biomeAtRef: (x, z) => biomeAt(x, z, surfaceHeight(x, z)),
   mobModelRef: (type) => mobModel(type),
   tempAtRef: (x, z) => tempAt(x, z),
@@ -5758,8 +6095,8 @@ window.__mc = {
   chunkKeys: () => [...chunkGroups.keys()], chunkDataKeys: () => [...CHUNKS.keys()],
   chunkRaw: (cx, cz) => CHUNKS.get(ck(cx, cz)),
   dirtyKeys: () => [...CHUNKS.keys()].filter(k => CHUNKS.get(k).dirty),
-  pendingCount: () => pendingMesh.size, processPendingMesh,
-  genCount: () => genQueue.size, processGenQueue, processRepaint, pendingMeshRef: () => pendingMesh, drainQueues: () => { processGenQueue(1e9); processPendingMesh(1e9); processRepaint(1e9); processPendingRelight(1e9); },
+  pendingCount: () => pendingMesh.size, processPendingMesh, processPendingLight,
+  genCount: () => genQueue.size, processGenQueue, processRepaint, pendingMeshRef: () => pendingMesh, drainQueues: () => { processGenQueue(1e9); processPendingLight(1e9); processPendingMesh(1e9); processRepaint(1e9); processPendingRelight(1e9); },
   relightPendingCount: () => pendingRelight.size, processPendingRelight,
   repaintCount: () => repaintQueue.length,
   ensureChunks, genChunk, cellRnd,
@@ -5769,7 +6106,7 @@ window.__mc = {
   saveGame, loadGame, applyPayload,
   getLight, getSrcLight: (x, y, z) => srcAt(x, y, z), getSkyLight: (x, y, z) => skyAt(x, y, z), skyRef: () => sky,
   onGroundRef: () => onGround, inWaterRef: () => inWater, startedRef: () => started,
-  relightAll, relightArea, relightBox, getMeta, setMeta, boxesOf, setBlock,
+  relightAll, relightArea, relightBox, getMeta, setMeta, boxesOf, setBlock, waterActiveRef: () => waterActive,
   audioReady: () => ac !== null,
   armorRef: () => armor, armorPoints, armorRatio, furnacesRef: () => furnaces, chestsRef: () => chests, workbenchesRef: () => workbenches,
   deadRef: () => dead, sleepingRef: () => sleeping, respawnPointRef: () => respawnPoint,
