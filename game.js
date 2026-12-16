@@ -2808,6 +2808,8 @@ function updateFishing(dt) {
     if (get(Math.floor(f.p.x), Math.floor(f.p.y), Math.floor(f.p.z)) === WATER || f.p.y <= 4) { f.phase = 'float'; f.t = 4 + Math.random() * 8; }   // r185：等待 4-12 秒（旧版 2-7 秒太快，没钓鱼味）
   } else {
     f.t -= dt;
+    // r191 bugfix：浮漂所在格不再是水（被舀走/挖掉）或玩家离开 >14 格 → 自动收竿，否则浮漂悬空白钓
+    if (get(Math.floor(f.p.x), Math.floor(f.p.y), Math.floor(f.p.z)) !== WATER || f.p.distanceTo(pos) > 14) { clearFishing(); return; }
     if (f.t <= 0) {
       // r185 原版式渔获表：78% 鱼（25% 概率两条）/ 17% 杂物（木棍、线、腐肉、羽毛）/ 5% 一大群鱼（三条）
       const r = Math.random();
@@ -3335,12 +3337,25 @@ function updateMobs(dt) {
     m.vel.y = Math.max(m.vel.y - 24 * dt, -30);
     const h = MOB_SIZE[m.type].h, w = MOB_SIZE[m.type].w;
     const steps = Math.max(1, Math.ceil(Math.hypot(m.vel.x, m.vel.z) * dt / 0.4));
+    const px0 = m.pos.x, pz0 = m.pos.z, vx0 = m.vel.x, vz0 = m.vel.z;   // r191：记录步进前位置/速度，检测「撞墙原地卡死」
     for (let i = 0; i < steps; i++) {
       m.pos.x += m.vel.x * dt / steps; collideMob(m, 'x', w, h);
       m.pos.z += m.vel.z * dt / steps; collideMob(m, 'z', w, h);
     }
     const ys = Math.max(1, Math.ceil(Math.abs(m.vel.y) * dt / 0.4));
     for (let i = 0; i < ys; i++) { const prevY = m.pos.y; m.pos.y += m.vel.y * dt / ys; collideMob(m, 'y', w, h, prevY); }
+    // r191 bugfix：僵尸/动物撞 1 格高台阶或墙时速度被碰撞归零 → 原地卡死永远追不上（原版生物会跳障）；
+    // 着地（本帧 vel.y 归零）且实际位移远小于意图位移（>25%）→ 给一个跳跃冲量越过台阶。
+    // 阈值用意图位移的比例而非绝对值：慢速动物每帧意图位移本就只有 ~0.03，绝对阈值会误判平地行走为卡死。
+    const dispH = Math.hypot(m.pos.x - px0, m.pos.z - pz0), intentH = Math.hypot(vx0, vz0) * dt;
+    if (m.vel.y === 0 && intentH > 0.001 && dispH < intentH * 0.25) {
+      const cyg = Math.floor(m.pos.y - 0.05);
+      let grounded = false;
+      for (let x = Math.floor(m.pos.x - w); x <= Math.floor(m.pos.x + w) && !grounded; x++)
+        for (let z = Math.floor(m.pos.z - w); z <= Math.floor(m.pos.z + w); z++)
+          if (isSolid(get(x, cyg, z))) { grounded = true; break; }
+      if (grounded) m.vel.y = 8.2;
+    }
     if (m.pos.y < -4) removeMob(m);
     m.group.position.copy(m.pos);
     const sp = Math.hypot(m.vel.x, m.vel.z);
@@ -5006,7 +5021,15 @@ function b64decode(str) {
 }
 // 工具耐久随存档保存：受损工具序列化为三元组 [id, count, dur]，旧档两元组读回即满耐久（向后兼容）
 const stacksToPairs = arr => arr.map(s => s ? (s.dur !== undefined ? [s.id, s.count, s.dur] : [s.id, s.count]) : null);
-const pairsToStacks = arr => arr.map(p => p ? (p.length > 2 ? { id: p[0], count: p[1], dur: p[2] } : { id: p[0], count: p[1] }) : null);
+const pairsToStacks = arr => (Array.isArray(arr) ? arr : []).map(p => {
+  // r191 健壮性：旧档/损坏档的非法物品 id 归空槽，count/dur 钳制——否则 iconCanvas/tooltip 读 undefined 直接崩（旧档 id 表随版本移位过）
+  if (!Array.isArray(p) || !(ITEMS[p[0]] || BLOCKS[p[0]])) return null;   // 方块 id 也是合法槽位物品（ITEMS 只含非方块物品），校验必须两者都认
+  const count = Math.max(1, Math.min(STACK, Math.floor(p[1]) || 1));
+  const mx = maxDur(p[0]);
+  const st = { id: p[0], count };
+  if (mx) st.dur = Math.max(1, Math.min(mx, Math.floor(p[2] ?? mx) || mx));
+  return st;
+});
 
 function idbOpen() {
   return new Promise((res, rej) => {
@@ -5270,6 +5293,7 @@ function applyPayload(p) {
     seenRain = stt ? !!stt[8] : false; lightningSeen = stt ? !!stt[9] : false; goldenEaten = stt ? !!stt[10] : false; }
   absorb = 0; zoomHeld = false; shakeT = 0;                       // 吸收黄心不跨存档（读档即清零）
   dead = false; sleeping = false; sleepT = 0;
+  clearFishing();                                                 // r191 bugfix：读档/重置后清掉旧浮漂与鱼线，否则残留mesh悬空且继续白钓
   { const dov = document.getElementById('deathOverlay'); if (dov) dov.style.display = 'none'; }
   { const sf = document.getElementById('sleepFade'); if (sf) sf.style.opacity = '0'; }
   if (typeof p.seed === 'number') { setWorldSeed(p.seed); _shCache.clear(); }   // r178：还原世界种子
@@ -6067,7 +6091,7 @@ function loop(now) {
     if (selHit) { selMesh.position.set(selHit.x + 0.5, selHit.y + 0.5, selHit.z + 0.5); selMesh.visible = true; }
     else selMesh.visible = false;
   } else selMesh.visible = false;
-  tickFurnaces(dt);
+  if (started) tickFurnaces(dt);   // r191 bugfix：ESC 暂停菜单冻结熔炉燃烧/烧炼（原版暂停即停）；背包/工作台打开时世界不停仍继续
   updateAchievements(dt);   // 成就每秒检查（暂停/界面打开时也继续，回到游戏即结算）
   renderBars();                                   // 护甲条/生命条按缓存刷新：穿戴变化（含直接改数组）立即反映
   updateItems(dt);

@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r190）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r191）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -319,3 +319,12 @@ MiniCraft（网页版「我的世界」）更新日志
 - 检测机制：smoke FUZZ 模式（env FUZZ=1：3000 次随机 setBlock（含水/梯子/火把）+ 随机传送 + 不变量：坐标非 NaN、waterActive≤6000、静置后队列收敛 q=0）；smoke 新增 ASSERT r190 bucket（空桶舀水/水桶放置水源/换回空桶）与梯子攀爬断言（爬升 ≥ y0+2 / 幻摔免疫 / 破梯坠落 ≤ y0+1.3）。
 - flake 修两处：①生物悬空断言：刷出当帧重力未结算（velY=0 悬在出生点）→ 断言前补 pump(5) 帧；②桶测试平台：区块流式加载前 setBlock 是空操作（DBG2 证实 corner/under=0）→ 先传送泵 1 帧加载区块再建平台。
 - 回归：smoke PASS（fps62）+ FUZZ OK（q=0）+ probe ALL EDGE PROBES OK + probe-ui OK；构建号 r190。
+
+## r191 严查 bug 轮三（钓鱼/熔炉/生物跳障/存档净化）
+- 钓鱼浮漂校验：浮漂所在格不再是水（被舀走/挖掉）或距玩家 >14 格 → 自动收竿（原先浮漂悬空白钓、线穿方块）；读档/重置 clearFishing 清残留浮漂与鱼线。
+- 暂停冻结熔炉：ESC 暂停菜单期间 tickFurnaces 停摆（原先后台照烧照吃燃料）；背包打开仍烧炼＝原版语义。
+- 生物跳障：僵尸/动物撞 1 格台阶或墙时水平速度被碰撞归零 → 原地卡死追不上玩家（原版生物会跳障）；着地且实际位移 < 意图位移 25% 时给跳跃冲量。阈值用意图位移比例而非绝对值：慢速动物每帧意图位移本就只有 ~0.03，绝对阈值会把平地行走误判成卡死（pig 悬空 flake 的教训）。
+- 存档净化：pairsToStacks 校验物品 id（ITEMS 或 BLOCKS 二者之一合法；ITEMS 只含非方块物品，方块 id 也是合法槽位物品），count/dur 钳制到栈上限——旧档/损坏档非法 id 归空槽，杜绝 iconCanvas/tooltip 读 undefined 崩溃（物品 id 表跨版本移位过，旧档可能带非法 id）。
+- 测试修正：smoke 新增 ASSERT r191 zombie jump-over-step（僵尸追玩家路径设 1 格台阶，断言 4s 内越过）；梯子幻摔断言改为只断言「不掉血」（满饱食回血 +1 是原版机制，不算幻摔）；梯子测试开头清残留僵尸（上一测试的僵尸追打爬梯玩家污染断言）。
+- 静态审计（dev/audit-ids.mjs 新增）：94 个 getElementById id 全在 index.html；uiSound 键无缺；「未定义调用」告警全为误报（局部 const 与 function* 生成器正则漏匹配）。
+- 回归：smoke PASS（fps62）+ FUZZ OK（q=0）+ probe ALL EDGE PROBES OK + probe-ui OK；构建号 r191。

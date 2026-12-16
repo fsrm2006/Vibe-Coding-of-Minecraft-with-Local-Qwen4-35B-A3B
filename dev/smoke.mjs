@@ -3744,6 +3744,24 @@ async function run() {
   console.log('ASSERT r190 bucket: 空桶舀水/水桶放置水源 ✓');
 }
 
+// ---- r191：僵尸跨障跳（撞 1 格高台阶不再原地卡死） ----
+{
+  const zx = px + 40, zz = pz + 40;
+  const y0 = mc.surfaceHeightRef(zx, zz);
+  mc.pos.set(zx + 0.5, y0 + 1, zz + 0.5); mc.vel.set(0, 0, 0); pump(1);   // 先泵帧加载区块（未加载 setBlock 是空操作）
+  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
+    mc.setBlock(zx + dx, y0, zz + dz, 1, 0);
+    for (let dy = 1; dy <= 4; dy++) mc.setBlock(zx + dx, y0 + dy, zz + dz, 0, 0);
+  }
+  mc.setBlock(zx + 2, y0 + 1, zz, 1, 0);                                   // 僵尸追玩家（+x）路径上的 1 格台阶
+  mc.setDayTicks(6000); mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+  const zj = mc.spawnMob('zombie', zx + 0.5, y0 + 1, zz + 0.5);
+  mc.pos.set(zx + 6.5, y0 + 1, zz + 0.5); mc.vel.set(0, 0, 0);
+  pump(240);                                                               // 4s：追击 3.1×4 足够越过 6 格
+  if (zj.pos.x < zx + 3) throw new Error('r191：僵尸被台阶卡死：x=' + zj.pos.x.toFixed(2) + ' 期望≥' + (zx + 3));
+  console.log('ASSERT r191 zombie jump-over-step ✓');
+}
+
 // ---- r190：梯子攀爬物理（Space 爬升 / 破梯坠落 / 爬梯不累计摔落高度） ----
 {
   const wx = px + 30, wz = pz + 30;
@@ -3753,11 +3771,12 @@ async function run() {
     for (let dy = 1; dy <= 7; dy++) mc.setBlock(wx + dx, y0 + dy, wz + dz, 0, 0);
   }
   for (let dy = 1; dy <= 5; dy++) { mc.setBlock(wx + 1, y0 + dy, wz, 2, 0); mc.setBlock(wx, y0 + dy, wz, 68, 1); }   // 墙在 +x → 梯子 meta=1
+  mc.mobsRef().slice().forEach(m => mc.removeMob(m));   // r191：清掉上一测试残留僵尸——它会追过来打爬梯的玩家，污染幻摔断言
   const h0 = mc.healthRef();
   mc.pos.set(wx + 0.5, y0 + 1, wz + 0.5); mc.vel.set(0, 0, 0);
   mc.keys.Space = true; pump(40); mc.keys.Space = false;
   if (mc.pos.y < y0 + 2) throw new Error('r190：梯子未爬升：y=' + mc.pos.y.toFixed(2) + ' 期望≥' + (y0 + 2));
-  if (mc.healthRef() !== h0) throw new Error('r190：爬梯不应累计摔落高度（幻摔）');
+  if (mc.healthRef() < h0) throw new Error('r190：爬梯不应累计摔落高度（幻摔）：' + h0 + '->' + mc.healthRef());   // 只断言「不掉血」：满饱食回血 +1 是原版机制，不算幻摔
   mc.setBlock(wx, y0 + 1, wz, 0, 0); mc.setBlock(wx, y0 + 2, wz, 0, 0);   // 破掉脚下梯子 → 应坠落回地面
   pump(60);
   if (mc.pos.y > y0 + 1.3) throw new Error('r190：破梯后未坠落：y=' + mc.pos.y.toFixed(2));
