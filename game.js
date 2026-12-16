@@ -140,45 +140,45 @@ function makeTile(kind) {
   };
   switch (kind) {
     case 0: // 草顶
-      noiseFill('#67a849', ['#72b253', '#5e9640', '#7cb95e', '#6aa34d']);
-      for (let i = 0; i < 22; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#83c266');
+      noiseFill('#74b551', ['#7ec05e', '#69a44a', '#86c465', '#74b551']);   // r196 材质校准：对齐原版 grass_top 平均色/斑块
+      for (let i = 0; i < 22; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#8fcb70');
       break;
     case 1: // 草侧面：上部绿檐 + 下部泥土
-      noiseFill('#956e50', ['#a2795a', '#8b6547', '#9c7355']);
+      noiseFill('#866043', ['#79553a', '#8f6b4a', '#97744f']);   // r196：原版 dirt 平均色（旧版偏粉偏亮）
       for (let x = 0; x < 16; x++) {
         const d = 2 + Math.floor(rnd() * 3);
-        for (let y = 0; y < d; y++) px(x, y, ['#67a849', '#5e9640', '#72b253'][Math.floor(rnd() * 3)]);
+        for (let y = 0; y < d; y++) px(x, y, ['#74b551', '#69a44a', '#7ec05e'][Math.floor(rnd() * 3)]);
       }
       break;
-    case 2: noiseFill('#956e50', ['#a2795a', '#8b6547', '#9c7355']); break;
+    case 2: noiseFill('#866043', ['#79553a', '#8f6b4a', '#97744f']); break;
     case 3: // 石头
-      noiseFill('#9a9a9a', ['#a6a6a6', '#8e8e8e', '#9e9e9e']);
-      for (let i = 0; i < 12; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#7f7f7f');
+      noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f', '#828282']);   // r196：原版 stone 平均灰（旧版过亮发白）
+      for (let i = 0; i < 12; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#636363');
       break;
     case 4: // 圆石
-      noiseFill('#9a9a9a', ['#8d8d8d', '#a3a3a3']);
-      g.strokeStyle = '#6d6d6d'; g.lineWidth = 1;
+      noiseFill('#828282', ['#767676', '#8d8d8d']);   // r196：圆石基色随原版压暗
+      g.strokeStyle = '#5c5c5c'; g.lineWidth = 1;
       for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(rnd() * 16, rnd() * 16, 2 + rnd() * 3, 0, 6.28); g.stroke(); }
       break;
-    case 5: noiseFill('#e6d49a', ['#f0e0ab', '#dcc78c', '#e9d99f']); break;
+    case 5: noiseFill('#e3d9a0', ['#efe3ac', '#d9cd92', '#e6daa2']); break;   // r196：原版 sand 平均色
     case 6: // 木板
       noiseFill('#b8905f', ['#c19a68', '#ab8255']);
       for (let y = 3, i = 0; y < 16; y += 4, i++) { g.fillStyle = '#8f6b44'; g.fillRect(0, y, 16, 1); if (i % 2) { g.fillStyle = '#a37c50'; g.fillRect(8, y - 3, 1, 3); } }
       break;
     case 7: // 原木侧面（树皮纵纹）
-      noiseFill('#7d5c3d', ['#8a6848', '#715235', '#7d5c3d']);
-      for (let x = 1; x < 16; x += 3) { g.fillStyle = '#5c452c'; g.fillRect(x, 0, 1, 16); }
+      noiseFill('#75543a', ['#826045', '#6a4c31', '#75543a']);   // r196：对齐原版 oak_log 树皮平均色
+      for (let x = 1; x < 16; x += 3) { g.fillStyle = '#55402a'; g.fillRect(x, 0, 1, 16); }
       break;
     case 8: // 原木顶（年轮）
-      noiseFill('#c4a478', ['#b9986c', '#caac82']);
-      g.fillStyle = '#8a6a44'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);   // r183：树皮描边
-      g.strokeStyle = '#7a5c3a';
+      noiseFill('#b08c56', ['#a5814d', '#bb9760']);   // r196：对齐原版 oak_log_top 平均色
+      g.fillStyle = '#6b5131'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);   // r183：树皮描边
+      g.strokeStyle = '#7a5c34';
       for (let r = 2; r < 8; r += 2) { g.beginPath(); g.arc(8, 8, r, 0, 6.28); g.stroke(); }
-      g.fillStyle = '#6e5232'; g.fillRect(7, 7, 2, 2);   // r183：中心髓心
+      g.fillStyle = '#63482c'; g.fillRect(7, 7, 2, 2);   // r183：中心髓心
       break;
     case 9: // 橡树叶
-      noiseFill('#558f42', ['#487736', '#68a352', '#3a5c2e']);
-      for (let i = 0; i < 24; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), rnd() > 0.5 ? '#2c4a22' : '#7ab266');
+      noiseFill('#5c9a46', ['#4f873b', '#6fb257', '#416632']);   // r196：对齐原版 oak_leaves 平均色
+      for (let i = 0; i < 24; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), rnd() > 0.5 ? '#315226' : '#82ba6e');
       break;
     case 10: // 玻璃
       g.fillStyle = 'rgba(200,235,250,0.28)'; g.fillRect(0, 0, 16, 16);
@@ -191,15 +191,15 @@ function makeTile(kind) {
       for (let row = 0; row < 4; row++) { g.fillRect(0, row * 4 + 3, 16, 1); g.fillRect(row % 2 ? 4 : 8, row * 4, 1, 3); }
       break;
     case 12: // 水
-      noiseFill('#3f68b8', ['#4a76c6', '#375da6']);
-      for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x++) if ((x + y * 2) % 7 < 2) px(x, y, '#5b8ad6');
+      noiseFill('#3f6fce', ['#4a7fdd', '#3765b8']);   // r196：对齐原版 water 平均蓝（旧版偏暗偏紫）
+      for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x++) if ((x + y * 2) % 7 < 2) px(x, y, '#5b8ae0');
       break;
     case 13: // 基岩
       noiseFill('#3b3b3b', ['#2e2e2e', '#4a4a4a', '#565656']);
       break;
     case 14: // 石砖
-      noiseFill('#a0a0a0', ['#989898', '#a8a8a8']);
-      g.fillStyle = '#7d7d7d';
+      noiseFill('#8a8a8a', ['#828282', '#949494']);   // r196：石砖基色随原版 stone 压暗
+      g.fillStyle = '#5f5f5f';
       for (let row = 0; row < 4; row++) { g.fillRect(0, row * 4 + 3, 16, 1); g.fillRect(row % 2 ? 7 : 11, row * 4, 1, 3); }
       break;
     case 15: // 砂砾
@@ -227,11 +227,11 @@ function makeTile(kind) {
       g.fillStyle = '#b9a271'; g.fillRect(0, 5, 16, 1); g.fillRect(0, 11, 16, 1);
       break;
     case 20: // 煤矿石
-      noiseFill('#9a9a9a', ['#8e8e8e', '#a6a6a6']);
+      noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f']);   // r196：矿石基底随 stone 校准
       for (let i = 0; i < 6; i++) { const x = Math.floor(rnd() * 13), y = Math.floor(rnd() * 13); px(x, y, '#2b2b2b'); px(x + 1, y, '#333'); px(x, y + 1, '#242424'); }
       break;
     case 21: // 铁矿石
-      noiseFill('#9a9a9a', ['#8e8e8e', '#a6a6a6']);
+      noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f']);
       for (let i = 0; i < 6; i++) { const x = Math.floor(rnd() * 13), y = Math.floor(rnd() * 13); px(x, y, '#c9a184'); px(x + 1, y, '#d6b096'); px(x, y + 1, '#b98a6c'); }
       break;
     case 22: // 白桦原木侧
