@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 # 🧱 MiniCraft
 
@@ -414,7 +414,7 @@ python minecraft/dev/pack_verify.py # 解码校验关键 tile 平均色与透明
 
 <div align="center">
 
-**MiniCraft** · 网页版「我的世界」 · 构建 r193
+**MiniCraft** · 网页版「我的世界」 · 构建 r194
 
 纯前端实现 · 无后端 · 无构建 · 双击即玩
 

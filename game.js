@@ -1652,6 +1652,8 @@ const SFX_GROUP = {
   6: 'wood', 7: 'wood', 21: 'wood', 23: 'wood', 26: 'wood', 27: 'wood', 28: 'wood', 29: 'wood',
   8: 'grass', 22: 'grass', 24: 'grass', 9: 'glass', 30: 'wool', 25: 'wood',
   42: 'grass', 43: 'sand', 44: 'glass',
+  12: 'stone', 31: 'wood', 32: 'stone', 33: 'wood', 35: 'stone', 37: 'wool', 45: 'dirt',   // r194：补齐功能方块的脚步/破坏音组
+  38: 'grass', 39: 'grass', 40: 'grass', 41: 'grass', 46: 'grass', 47: 'grass', 48: 'grass', 49: 'wood', 68: 'wood',
 };
 function playBreak(id) {
   const g = SFX_GROUP[id] || 'stone';
