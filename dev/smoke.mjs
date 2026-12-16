@@ -1183,7 +1183,7 @@ async function run() {
   const zNight = mc.spawnMob('zombie', px + 0.5, ph + 1, pz - 3);
   mc.sleepAtBedRef(bt.x, bt.y, bt.z);
   if (mc.sleepingRef()) throw new Error('附近有僵尸（<12 格）时不应进入睡觉');
-  if (!mc.toastText().includes('附近有僵尸')) throw new Error(`僵尸在附近时的提示缺失：${mc.toastText()}`);
+  if (!mc.toastText().includes('附近有敌对生物')) throw new Error(`敌对生物在附近时的提示缺失：${mc.toastText()}`);   // r199 睡觉拦截扩到全部敌对生物
   mc.removeMob(zNight);
   const zFar = mc.spawnMob('zombie', px + 0.5, ph + 1, pz - 20);   // >12 格：可以睡，睡醒后应被清掉
   mc.sleepAtBedRef(bt.x, bt.y, bt.z);

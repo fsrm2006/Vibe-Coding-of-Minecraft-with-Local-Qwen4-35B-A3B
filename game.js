@@ -2757,9 +2757,9 @@ function respawn() {
 // 夜晚右键床：画面渐暗 → 跳到白天，并记录重生点；白天右键只提示
 function sleepAtBed(x, y, z) {
   if (sunElev() > 0.05) { toast('只能在晚上睡觉'); uiSound.click(); return; }
-  // 原版：附近有敌对生物时不能睡觉（否则睡到一半被僵尸围殴致死）
+  // 原版：附近有敌对生物时不能睡觉（否则睡到一半被围殴致死）；r199：僵尸→全部敌对生物（骷髅/蜘蛛/苦力怕）
   for (const m of mobs) {
-    if (m.type === 'zombie' && m.pos.distanceTo(pos) < 12) { toast('附近有僵尸，不能睡觉'); uiSound.click(); return; }
+    if ((m.type === 'zombie' || m.type === 'skeleton' || m.type === 'spider' || m.type === 'creeper') && m.pos.distanceTo(pos) < 12) { toast('附近有敌对生物，不能睡觉'); uiSound.click(); return; }
   }
   const m = getMeta(x, y, z), rot = m & 7;
   const hx = rot === 1 ? 1 : rot === 3 ? -1 : 0, hz = rot === 2 ? 1 : rot === 0 ? -1 : 0;
@@ -5879,10 +5879,10 @@ function updateWeatherFx(dt) {
       weatherT = 70 + Math.random() * 110;
       const r = Math.random();
       const snowy = biomeAt(Math.floor(pos.x), Math.floor(pos.z), Math.floor(pos.y)) === 'snow';
-      weather = r < 0.55 ? 'clear' : r < 0.8 ? (snowy ? 'snow' : 'rain') : 'snow';
-      if (weather === 'rain') seenRain = true;   // 成就「雨中漫步」
+      weather = r < 0.5 ? 'clear' : r < 0.76 ? (snowy ? 'snow' : 'rain') : r < 0.86 && !snowy ? 'storm' : 'snow';   // r199：自然天气循环补雷暴档（原版有自然雷暴；旧版 storm 只能手动切）
+      if (weather === 'rain' || weather === 'storm') seenRain = true;   // 成就「雨中漫步」：雨/雷暴都算经历雨天
       applyWeather();
-      if (weather === 'rain') lightningT = 8 + Math.random() * 15;   // 转雨后 8~23 秒内落第一道闪电
+      if (weather === 'rain' || weather === 'storm') lightningT = 8 + Math.random() * 15;   // 转雨/雷暴后 8~23 秒内落第一道闪电
     }
   }
   if ((weather === 'rain' || weather === 'storm') && started) {   // 雨/雷暴闪电：随机间隔触发白闪 + 延迟雷声
