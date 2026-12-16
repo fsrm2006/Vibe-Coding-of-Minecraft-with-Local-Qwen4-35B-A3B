@@ -375,16 +375,16 @@ function makeTile(kind) {
       g.fillStyle = '#3d2c1c'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
       break;
     case 102: // 床毯（被子：红底 + 绗缝横排针脚 + 上缘高光，中间不再有木头）
-      noiseFill('#c04b40', ['#c8544a', '#b04338']);
-      g.fillStyle = '#a83a30'; for (let i = 3; i < 16; i += 5) g.fillRect(0, i, 16, 1);   // 绗缝横排
-      g.fillStyle = '#d05a4b'; g.fillRect(0, 0, 16, 2);
-      g.fillStyle = '#e0705c'; for (let i = 2; i < 16; i += 5) g.fillRect(0, i + 1, 16, 1); // 针脚间高光
+      noiseFill('#b23c33', ['#be463c', '#9e342c']);   // r197：对齐原版红毯深红（旧版偏橙亮）
+      g.fillStyle = '#932f27'; for (let i = 3; i < 16; i += 5) g.fillRect(0, i, 16, 1);   // 绗缝横排
+      g.fillStyle = '#c05044'; g.fillRect(0, 0, 16, 2);
+      g.fillStyle = '#cc5a4c'; for (let i = 2; i < 16; i += 5) g.fillRect(0, i + 1, 16, 1); // 针脚间高光
       break;
     case 126: // 床物品图标（横放顶视图：木框 + 红毯 + 白枕 + 枕毯分界一道）
       g.fillStyle = '#9a7551'; g.fillRect(0, 0, 16, 16);
-      g.fillStyle = '#c04b40'; g.fillRect(1, 1, 14, 14);
-      g.fillStyle = '#d05a4b'; g.fillRect(1, 1, 14, 2);
-      g.fillStyle = '#a83a30'; g.fillRect(1, 12, 14, 3);
+      g.fillStyle = '#b23c33'; g.fillRect(1, 1, 14, 14);
+      g.fillStyle = '#c05044'; g.fillRect(1, 1, 14, 2);
+      g.fillStyle = '#932f27'; g.fillRect(1, 12, 14, 3);
       g.fillStyle = '#f2ece1'; g.fillRect(1, 1, 4, 14);          // 枕头
       g.fillStyle = '#e3d8c6'; g.fillRect(1, 12, 4, 3);
       g.fillStyle = '#d8b79c'; g.fillRect(5, 1, 1, 14);           // 枕毯分界
@@ -559,15 +559,15 @@ function makeTile(kind) {
       g.clearRect(0, 0, 16, 16); g.fillStyle = '#2d4fb5'; g.fillRect(5, 4, 6, 9); g.fillStyle = '#4d6fd5'; g.fillRect(5, 4, 6, 2);
       break;
     case 45: // 金矿石（石头底 + 亮黄斑）
-      noiseFill('#9a9a9a', ['#8e8e8e', '#a6a6a6']);
+      noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f']);   // r197：矿石基底随 r196 stone 校准
       for (let i = 0; i < 6; i++) { const x = Math.floor(rnd() * 13), y = Math.floor(rnd() * 13); px(x, y, '#ffd24a'); px(x + 1, y, '#ffe27a'); px(x, y + 1, '#e0a830'); }
       break;
     case 46: // 红石矿石（石头底 + 红斑）
-      noiseFill('#9a9a9a', ['#8e8e8e', '#a6a6a6']);
+      noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f']);
       for (let i = 0; i < 6; i++) { const x = Math.floor(rnd() * 13), y = Math.floor(rnd() * 13); px(x, y, '#d63a30'); px(x + 1, y, '#e8524a'); px(x, y + 1, '#b02a22'); }
       break;
     case 47: // 钻石矿石（石头底 + 青蓝斑）
-      noiseFill('#9a9a9a', ['#8e8e8e', '#a6a6a6']);
+      noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f']);
       for (let i = 0; i < 6; i++) { const x = Math.floor(rnd() * 13), y = Math.floor(rnd() * 13); px(x, y, '#5fd8d8'); px(x + 1, y, '#7ee6e6'); px(x, y + 1, '#3fb6b6'); }
       break;
     case 48: // 木棍（棕色细长）

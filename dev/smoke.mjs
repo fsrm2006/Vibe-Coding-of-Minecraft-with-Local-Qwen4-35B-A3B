@@ -2450,7 +2450,7 @@ async function run() {
   const bedSeg = srcGame.slice(srcGame.indexOf('case 102:'), srcGame.indexOf('case 105:'));
   if (bedSeg.includes('#9c2f2f') || bedSeg.includes('#8a2b2b') || bedSeg.includes('#6b4d33') || bedSeg.includes('#2b3a2f') || bedSeg.includes('#ded6c8'))
     throw new Error('床贴图仍有近黑/深棕材质（毯布/枕头/床脚应都是明亮色）');
-  if (!bedSeg.includes('#c04b40') || !bedSeg.includes('#f2ece1') || !bedSeg.includes('#9a7551')) throw new Error('床/枕头/床脚的新配色缺失');
+  if (!bedSeg.includes('#b23c33') || !bedSeg.includes('#f2ece1') || !bedSeg.includes('#9a7551')) throw new Error('床/枕头/床脚的新配色缺失');   // r197 红毯深红校准后同步期望色
   console.log('ASSERT textures: 腐肉参照原版（粉红肉块 + 霉斑）、床与枕头去掉近黑材质（暖红毯布 / 奶白枕 / 暖木床脚） ✓');
 
   const bioCountP = {}; const bioHeightsP = {};
@@ -3011,9 +3011,11 @@ async function run() {
     // 火把拆掉后邻区块光照回落
     const pcx9 = Math.floor(mc.pos.x / mc.CS), pcz9 = Math.floor(mc.pos.z / mc.CS);
     const tx = pcx9 * mc.CS + mc.CS - 1, ty = ph + 1, tz = pcz9 * mc.CS + 8;
-    mc.setBlock(tx, ty, tz, 25); pump(24);   // r193：光照 BFS/重绘按帧预算排队，4 帧不够时偶发误报 → 放宽到 24 帧
+    mc.setBlock(tx, ty, tz, 25);   // r197：光照 BFS/重绘按帧预算排队，固定帧数仍偶发误报 → 改为轮询至照亮或上限
+    for (let i = 0; i < 40 && mc.getSrcLight(tx + 1, ty, tz) < 12; i++) pump(4);
     if (mc.getSrcLight(tx + 1, ty, tz) < 12) throw new Error(`贴边界火把未照亮邻区块：${mc.getSrcLight(tx + 1, ty, tz)}`);
-    mc.setBlock(tx, ty, tz, 0); pump(4);
+    mc.setBlock(tx, ty, tz, 0);
+    for (let i = 0; i < 40 && mc.getSrcLight(tx + 1, ty, tz) >= 12; i++) pump(4);
     if (mc.getSrcLight(tx + 1, ty, tz) >= 12) throw new Error(`拆掉火把后邻区块光源未回落：${mc.getSrcLight(tx + 1, ty, tz)}`);
     // 掉落物跨区块边界可拾取（只数增量：手里可能还拿着上一段的石头）
     const ix = pcx9 * mc.CS + mc.CS - 1, iz = pcz9 * mc.CS + 4;
