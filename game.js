@@ -2942,6 +2942,12 @@ function update(dt) {
     const prevY = pos.y;
     pos.y += vel.y * dt / ysteps;
     collideAxis(pos, vel, PW, PH, 'y', prevY);
+    // r192 农业：踩踏判定——脚所在格是种在耕地上的小麦（未熟）→ 踩碎（原版：作物不抗踏，实体接触即碎）
+    {
+      const tx = Math.floor(pos.x), ty = Math.floor(pos.y), tz = Math.floor(pos.z);
+      const tid = get(tx, ty, tz);
+      if ((tid === 46 || tid === 47) && get(tx, ty - 1, tz) === 45) finishBreak({ x: tx, y: ty, z: tz, id: tid });
+    }
   }
   if (hasSupport(pos.x, pos.y, pos.z, PW)) standY = pos.y;
   // 潜行探出边缘时悬停：脚下已无支撑但仍在潜行且上一帧着地 → 不掉下去（原版潜行不会掉出边缘）
@@ -4683,6 +4689,21 @@ function tryPlace() {
   if (!creative) { s.count -= 1; if (s.count <= 0) hotbar[slot] = null; updateHotbarDOM(); }
 }
 // ---------- 熔炉烧炼 ----------
+// ---------- r192 农业：小麦作物随机 tick 生长（只有玩家种下的作物进 cropSet；成熟 46→47→48） ----------
+const cropSet = new Set();
+let cropTick = 0;
+function tickCrops(dt) {
+  cropTick += dt;
+  if (cropTick < 1) return;                       // 每秒结算一次
+  cropTick = 0;
+  for (const key of cropSet) {
+    const [x, y, z] = key.split(',').map(Number);
+    const id = get(x, y, z);
+    if (id !== 46 && id !== 47) { cropSet.delete(key); continue; }   // 已被挖/踩碎/收走
+    if (get(x, y + 1, z) !== AIR) continue;        // 上方被堵不生长（原版：作物上方需有空格）
+    if (Math.random() < 1 / 30) { setBlock(x, y, z, id + 1, 0); touch(x, y, z); }   // 平均每阶段 ~30 秒（原版约 20+ 分钟，游戏节奏压缩）
+  }
+}
 function tickFurnaces(dt) {
   for (const [key, f] of furnaces) {
     const [x, y, z] = key.split(',').map(Number);
@@ -5120,7 +5141,7 @@ function resetGame() {                    // 重置：重新生成世界 + 清�
   craft.fill(null);
   mainInv.fill(null); cursor = null; slot = 0;
   furnaces.clear(); chests.clear(); workbenches.clear(); armor.fill(null);
-  clearFishing();
+  clearFishing(); cropSet.clear();   // r192：重置清作物集合
   respawnPoint = null; dead = false; sleeping = false; sleepT = 0;   // 重生点与死亡/睡觉状态一并重置
   { const dov = document.getElementById('deathOverlay'); if (dov) dov.style.display = 'none'; }
   { const sf = document.getElementById('sleepFade'); if (sf) sf.style.opacity = '0'; }
@@ -5294,6 +5315,7 @@ function applyPayload(p) {
   absorb = 0; zoomHeld = false; shakeT = 0;                       // 吸收黄心不跨存档（读档即清零）
   dead = false; sleeping = false; sleepT = 0;
   clearFishing();                                                 // r191 bugfix：读档/重置后清掉旧浮漂与鱼线，否则残留mesh悬空且继续白钓
+  cropSet.clear();                                                 // r192：读档清作物集合（作物格由 setBlock 还原；集合不持久化——读档后重种即重新入集）
   { const dov = document.getElementById('deathOverlay'); if (dov) dov.style.display = 'none'; }
   { const sf = document.getElementById('sleepFade'); if (sf) sf.style.opacity = '0'; }
   if (typeof p.seed === 'number') { setWorldSeed(p.seed); _shCache.clear(); }   // r178：还原世界种子
@@ -5425,6 +5447,11 @@ gameEl.addEventListener('mousedown', e => {
     const ht2 = heldTool();
     if (ht2 && ht2.kind === 'hoe' && hit && (hit.id === 1 || hit.id === 2) && get(hit.x, hit.y + 1, hit.z) === AIR) {   // r171 锄头右键草/泥→耕地
       setBlock(hit.x, hit.y, hit.z, 45, 0); uiSound.place(); return;
+    }
+    if (held && held.id === 120 && hit && hit.id === 45 && get(hit.x, hit.y + 1, hit.z) === AIR) {   // r192 农业：种子右键耕地→种小麦幼苗（原版种子只能种耕地）
+      setBlock(hit.x, hit.y + 1, hit.z, 46, 0); cropSet.add(hit.x + ',' + (hit.y + 1) + ',' + hit.z);   // r192 键=作物格（tickCrops 按作物格结算）
+      hotbar[slot].count -= 1; if (hotbar[slot].count <= 0) hotbar[slot] = null;
+      uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv(); return;
     }
     if (ht2 && ht2.kind === 'rod') { castFishing(); return; }                    // r171 钓鱼竿右键抛竿/收竿
     tryPlace();
@@ -6092,6 +6119,7 @@ function loop(now) {
     else selMesh.visible = false;
   } else selMesh.visible = false;
   if (started) tickFurnaces(dt);   // r191 bugfix：ESC 暂停菜单冻结熔炉燃烧/烧炼（原版暂停即停）；背包/工作台打开时世界不停仍继续
+  if (started) tickCrops(dt);      // r192：作物生长随世界 tick（暂停即停）
   updateAchievements(dt);   // 成就每秒检查（暂停/界面打开时也继续，回到游戏即结算）
   renderBars();                                   // 护甲条/生命条按缓存刷新：穿戴变化（含直接改数组）立即反映
   updateItems(dt);
@@ -6128,6 +6156,7 @@ window.__mc = {
   flyRef: () => fly, sprintRef: () => sprintTapped, sneakRef: () => sneak,
   setFly: v => { fly = v; vel.y = 0; },
   yawRef: () => yaw, pitchRef: () => pitch, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; },
+  cropSetRef: () => cropSet, setCropTick: v => { cropTick = v; },   // r192：测试钩子（作物集合/生长计时器）
   resetTap: () => { lastSpacePress = -1e9; lastForwardPress = -1e9; sprintTapped = false; sneak = false; },
   hotbarRef: () => hotbar, mainInvRef: () => mainInv, craftRef: () => craft, cursorRef: () => cursor,
   slotRef: () => slot, setSlot: (i) => { slot = i; updateHotbarDOM(); },

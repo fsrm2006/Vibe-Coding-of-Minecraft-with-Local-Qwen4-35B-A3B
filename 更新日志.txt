@@ -1,6 +1,6 @@
-MiniCraft（网页版「我的世界」）更新日志
+﻿MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r191）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r192）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -328,3 +328,10 @@ MiniCraft（网页版「我的世界」）更新日志
 - 测试修正：smoke 新增 ASSERT r191 zombie jump-over-step（僵尸追玩家路径设 1 格台阶，断言 4s 内越过）；梯子幻摔断言改为只断言「不掉血」（满饱食回血 +1 是原版机制，不算幻摔）；梯子测试开头清残留僵尸（上一测试的僵尸追打爬梯玩家污染断言）。
 - 静态审计（dev/audit-ids.mjs 新增）：94 个 getElementById id 全在 index.html；uiSound 键无缺；「未定义调用」告警全为误报（局部 const 与 function* 生成器正则漏匹配）。
 - 回归：smoke PASS（fps62）+ FUZZ OK（q=0）+ probe ALL EDGE PROBES OK + probe-ui OK；构建号 r191。
+
+【r192】农业链上线（目标③）：锄头耕地 → 种子播种 → 三阶段生长 → 收割掉麦粒/种子 → 踩踏碎（2026-12-16）
+
+- 机制（game.js）：新增作物块 46 小麦幼苗/47 中期/48 成熟（tile 130/131/132，cutout 双面+十字交叉面片，不透明表登记保持邻面剔除正确）；cropSet 生长集合+cropTick 秒结算（每阶段随机 p=1/30 升阶，上方需 AIR 否则停长——原版语义）；tickCrops 挂主循环 started 分支（暂停即停）；resetGame/applyPayload 清 cropSet。
+- 交互：锄头（木/石/铁/钻石 214-217）右键草/泥土→耕地 45（r171 已有）；种子物品 120 右键耕地→幼苗 46 并扣种子；成熟 48 破坏掉麦粒 130+种子；玩家脚踩未熟作物→踩碎掉种子/麦粒（原版 trampling）；麦粒 130×3 面包配方已有，面包补饱食闭环。
+- 测试：smoke 新增 ASSERT r192 farm（锄耕地/播种/两阶段生长用 setCropTick 加速/收割掉麦粒/踩踏碎全链）；导出 cropSetRef/setCropTick 测试钩子。修两处：播种键原误存耕地格（tickCrops 按作物格结算致秒删）；右键事件派发用 elements.game.handlers（监听在 #game 元素）。
+- 回归：smoke PASS（含 r192 farm）+ FUZZ OK + probe ALL EDGE OK + probe-ui OK；构建号 r192。

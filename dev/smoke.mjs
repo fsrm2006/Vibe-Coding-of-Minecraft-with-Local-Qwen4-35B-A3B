@@ -3784,6 +3784,40 @@ async function run() {
   console.log('ASSERT r190 ladder: 爬升/幻摔免疫/破梯坠落 ✓');
 }
 
+// ---- r192：农业链——锄头耕地 → 种子播种 → 生长两阶段 → 收割掉麦粒 → 踩踏碎 ----
+{
+  const ax = px - 60, az = pz - 60;
+  const y0 = mc.surfaceHeightRef(ax, az);
+  mc.pos.set(ax + 0.5, y0 + 1, az + 2.5); mc.vel.set(0, 0, 0); pump(1);
+  for (let dx = -2; dx <= 2; dx++) for (let dz = 0; dz <= 4; dz++) {
+    mc.setBlock(ax + dx, y0, az + dz, 2, 0);
+    for (let dy = 1; dy <= 4; dy++) mc.setBlock(ax + dx, y0 + dy, az + dz, 0, 0);
+  }
+  mc.setCreative(false); mc.setHealth(20);
+  mc.giveItem(214, 1); mc.selectSlot(mc.hotbarRef().findIndex(s => s && s.id === 214));   // 木锄
+  mc.setYaw(0); mc.setPitch(-0.785); pump(1);
+  elements.game.handlers.mousedown({ button: 2, preventDefault: () => {}, stopPropagation: () => {} });   // 右键泥土→耕地
+  if (mc.get(ax, y0, az) !== 45) throw new Error('r192：锄头未耕地：' + mc.get(ax, y0, az));
+  mc.giveItem(120, 2); mc.selectSlot(mc.hotbarRef().findIndex(s => s && s.id === 120));   // 种子
+  elements.game.handlers.mousedown({ button: 2, preventDefault: () => {}, stopPropagation: () => {} });
+  if (mc.get(ax, y0 + 1, az) !== 46) throw new Error('r192：种子未种出幼苗：' + mc.get(ax, y0 + 1, az));
+  if (!mc.cropSetRef().has(`${ax},${y0 + 1},${az}`)) throw new Error('r192：作物未进生长集合');
+  for (let stage = 0; stage < 2; stage++) {   // 生长：每帧把计时器顶到结算点（p=1/30/帧），46→47→48
+    for (let i = 0; i < 400 && mc.get(ax, y0 + 1, az) === 46 + stage; i++) { mc.setCropTick(1); pump(1); }
+    if (mc.get(ax, y0 + 1, az) !== 47 + stage) throw new Error('r192：作物未长到下一阶：' + mc.get(ax, y0 + 1, az));
+  }
+  const countWheat = () => mc.mainInvRef().reduce((a, s) => a + (s?.id === 130 ? s.count : 0), 0) + mc.hotbarRef().reduce((a, s) => a + (s?.id === 130 ? s.count : 0), 0);
+  const wheatBefore = countWheat();
+  mc.tryBreak({ x: ax, y: y0 + 1, z: az });   // 收割熟麦 → 掉麦粒 130
+  if (countWheat() !== wheatBefore + 1) throw new Error('r192：收割未掉麦粒');
+  mc.giveItem(120, 1); mc.selectSlot(mc.hotbarRef().findIndex(s => s && s.id === 120));   // 二植 + 踩踏
+  elements.game.handlers.mousedown({ button: 2, preventDefault: () => {}, stopPropagation: () => {} });
+  if (mc.get(ax, y0 + 1, az) !== 46) throw new Error('r192：二植失败：' + mc.get(ax, y0 + 1, az));
+  mc.pos.set(ax + 0.5, y0 + 1, az + 0.5); mc.vel.set(0, 0, 0); pump(2);
+  if (mc.get(ax, y0 + 1, az) !== 0) throw new Error('r192：作物未被踩碎');
+  console.log('ASSERT r192 farm: 耕地/播种/生长两阶段/收割掉粒/踩踏碎 ✓');
+}
+
 // ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----
 if (process.env.FUZZ === '1') {
   let seed = 987654321; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
