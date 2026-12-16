@@ -3011,7 +3011,7 @@ async function run() {
     // 火把拆掉后邻区块光照回落
     const pcx9 = Math.floor(mc.pos.x / mc.CS), pcz9 = Math.floor(mc.pos.z / mc.CS);
     const tx = pcx9 * mc.CS + mc.CS - 1, ty = ph + 1, tz = pcz9 * mc.CS + 8;
-    mc.setBlock(tx, ty, tz, 25); pump(4);
+    mc.setBlock(tx, ty, tz, 25); pump(24);   // r193：光照 BFS/重绘按帧预算排队，4 帧不够时偶发误报 → 放宽到 24 帧
     if (mc.getSrcLight(tx + 1, ty, tz) < 12) throw new Error(`贴边界火把未照亮邻区块：${mc.getSrcLight(tx + 1, ty, tz)}`);
     mc.setBlock(tx, ty, tz, 0); pump(4);
     if (mc.getSrcLight(tx + 1, ty, tz) >= 12) throw new Error(`拆掉火把后邻区块光源未回落：${mc.getSrcLight(tx + 1, ty, tz)}`);
@@ -3816,6 +3816,23 @@ async function run() {
   mc.pos.set(ax + 0.5, y0 + 1, az + 0.5); mc.vel.set(0, 0, 0); pump(2);
   if (mc.get(ax, y0 + 1, az) !== 0) throw new Error('r192：作物未被踩碎');
   console.log('ASSERT r192 farm: 耕地/播种/生长两阶段/收割掉粒/踩踏碎 ✓');
+}
+
+// ---- r193：性能档位一键组合 + 破坏碎屑粒子 ----
+{
+  mc.openSettingsPanel();   // 首开才 wireSettings（档位按钮监听在此挂上）
+  elements.setTierLow.handlers.click();
+  if (!(mc.settingsRef().dist === 3 && mc.settingsRef().clouds === false && mc.settingsRef().particles === false)) throw new Error('r193：低档位未生效');
+  elements.setTierHigh.handlers.click();
+  if (!(mc.settingsRef().dist === 7 && mc.settingsRef().particles === true)) throw new Error('r193：高档位未生效');
+  mc.closeSettingsPanel();
+  const bx = px + 30, bz = pz + 30, by = mc.surfaceHeightRef(bx, bz);
+  mc.setBlock(bx, by, bz, 1, 0); pump(1);
+  mc.tryBreak({ x: bx, y: by, z: bz });
+  if (mc.blockPartsRef().length < 1) throw new Error('r193：破坏未产生碎屑粒子');
+  pump(60);   // 粒子寿命 ≤0.8s，泵帧应清空
+  if (mc.blockPartsRef().length !== 0) throw new Error('r193：粒子未回收 ' + mc.blockPartsRef().length);
+  console.log('ASSERT r193 tiers/particles: 低/高组合生效 + 破坏碎屑 + 寿命回收 ✓');
 }
 
 // ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----

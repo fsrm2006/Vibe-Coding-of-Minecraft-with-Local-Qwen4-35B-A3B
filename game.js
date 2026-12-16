@@ -6047,6 +6047,12 @@ function wireSettings() {
   bind('setClouds', e => { settings.clouds = !!e.target.checked; applyPerfSettings(); saveSettings(); });
   bind('setParticles', e => { settings.particles = !!e.target.checked; applyWeather(); saveSettings(); });
   bind('setGen', e => { settings.genBudget = clamp(Math.round(Number(e.target.value) || 3), 1, 6); renderSettingsUI(); saveSettings(); });
+  // r193：性能档位一键组合（低/中/高）——改完单项仍可细调
+  const applyTier = t => { Object.assign(settings, t); VIEW = settings.dist; ensureChunks(pos.x, pos.z, true); applyPerfSettings(); renderSettingsUI(); saveSettings(); uiSound.click(); };
+  const tbL = document.getElementById('setTierLow'), tbM = document.getElementById('setTierMid'), tbH = document.getElementById('setTierHigh');
+  if (tbL) tbL.addEventListener('click', () => applyTier({ dist: 3, res: 0.75, clouds: false, particles: false, genBudget: 1 }));
+  if (tbM) tbM.addEventListener('click', () => applyTier({ dist: 5, res: 1, clouds: true, particles: true, genBudget: 2 }));
+  if (tbH) tbH.addEventListener('click', () => applyTier({ dist: 7, res: 1.25, clouds: true, particles: true, genBudget: 3 }));
   bind('setShake', e => { settings.shake = !!e.target.checked; saveSettings(); });
   bind('setAutopause', e => { settings.autopause = !!e.target.checked; saveSettings(); });
 }
@@ -6157,6 +6163,7 @@ window.__mc = {
   setFly: v => { fly = v; vel.y = 0; },
   yawRef: () => yaw, pitchRef: () => pitch, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; },
   cropSetRef: () => cropSet, setCropTick: v => { cropTick = v; },   // r192：测试钩子（作物集合/生长计时器）
+  settingsRef: () => settings,   // r193：测试钩子（设置；粒子池用既有 blockPartsRef）
   resetTap: () => { lastSpacePress = -1e9; lastForwardPress = -1e9; sprintTapped = false; sneak = false; },
   hotbarRef: () => hotbar, mainInvRef: () => mainInv, craftRef: () => craft, cursorRef: () => cursor,
   slotRef: () => slot, setSlot: (i) => { slot = i; updateHotbarDOM(); },

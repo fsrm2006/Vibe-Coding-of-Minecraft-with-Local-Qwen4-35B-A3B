@@ -194,6 +194,8 @@
   .setRow input[type=checkbox] { width: 16px; height: 16px; accent-color: #7fd3a6; }
   .setVal { width: 52px; text-align: right; color: #eaf3ff; flex: none; }
   .setClose { align-self: flex-end; padding: 5px 14px; border-radius: 6px; border: 1px solid #5a6675; background: #33404f; color: #eaf3ff; cursor: pointer; }
+  .setTier { padding: 3px 12px; border-radius: 6px; border: 1px solid #5a6675; background: #33404f; color: #eaf3ff; cursor: pointer; font-size: 12px; }
+  .setTier:hover { background: #3f4f63; }
   .setClose:hover { background: #46576b; }
   .setSec { margin: 2px 0 -6px; color: #ffd97a; font-size: 12px; letter-spacing: 2px; border-top: 1px solid #2c3542; padding-top: 9px; }
   .setBox h3 + .setSec { border-top: none; padding-top: 0; margin-top: 0; }
@@ -320,7 +322,7 @@
   </div>
   <div id="timeRow"><span id="timeLabel">时间 03:00</span><input id="timeSlider" type="range" min="0" max="23999" step="50" value="3000"></div>
   <div id="saveStatus"></div>
-  <div id="buildStamp">构建 r191 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
+  <div id="buildStamp">构建 r193 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
   <div class="keys">
     <b>移动</b> WASD（双击 W 疾跑，飞行中也可疾跑 · 按住 Ctrl 潜行：慢走且不会从方块边缘掉落 · 梯上按住 Space 攀爬 / Ctrl 下爬） · <b>跳跃</b> Space（水中按住上浮，可按空格跨步上岸） · <b>飞行</b> 双击 Space 切换（仅创造模式）<br>
     <b>破坏</b> 鼠标左键（对生物 = 攻击） · <b>放置</b> 鼠标右键（门 = 开/关；手持食物 = 吃；梯子 = 贴墙侧放；钓竿 = 抛竿/收竿；桶 = 舀水/岩浆或放置水源） · <b>快捷栏</b> 1–9 / 滚轮 / 点击槽位<br>
@@ -362,6 +364,8 @@
     <div class="setHint">关掉省雨/雪粒子的每帧顶点更新（雨天/雪原更明显）</div>
     <div class="setRow"><label>流式加载/帧</label><input type="range" id="setGen" min="1" max="6" step="1"><span class="setVal" id="setGenVal"></span></div>
     <div class="setHint">每帧最多生成几个新区块；调低移动时更流畅、但远处填充更慢</div>
+    <div class="setRow"><label>性能档位</label><span class="setVal" style="display:flex;gap:6px"><button class="setTier" id="setTierLow">低</button><button class="setTier" id="setTierMid">中</button><button class="setTier" id="setTierHigh">高</button></span></div>
+    <div class="setHint">一键组合渲染距离/分辨率/云/粒子/流式预算；改后仍可用上面单项细调</div>
     <div class="setSec">其它</div>
     <div class="setRow"><label>受击震动</label><input type="checkbox" id="setShake"><span class="setVal">开关</span></div>
     <div class="setRow"><label>失焦自动暂停</label><input type="checkbox" id="setAutopause"><span class="setVal">开关</span></div>
