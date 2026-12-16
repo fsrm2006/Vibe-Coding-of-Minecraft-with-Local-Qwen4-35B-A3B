@@ -3970,6 +3970,12 @@ function dragEnd() {
 const droppedItems = [];
 function spawnItem(id, count, x, y, z, vx = 0, vy = 0, vz = 0) {
   if (!id || count <= 0) return;
+  // r200 原版式合并：近距离同类掉落物并成一堆（合后不超满堆才合，避免刷物；并入旧实体保留其拾取延迟）
+  for (const o of droppedItems) {
+    if (o.id !== id || o.count >= STACK) continue;
+    const dx = o.pos.x - x, dy = o.pos.y - y, dz = o.pos.z - z;
+    if (dx * dx + dy * dy + dz * dz < 0.36 && o.count + count <= STACK) { o.count += count; return; }
+  }
   const tile = itemTile(id);
   const def0 = BLOCKS[id];
   const isCubeDrop = def0 && !def0.shape && id < 100;   // 普通方块掉落物保持立方体；2D 物品（工具/食物等）改「2D 加厚 3D」薄板
@@ -6194,7 +6200,7 @@ window.__mc = {
   dragTotalRef: () => dragTotal, dragIdRef: () => dragId, dragPickRefRef: () => dragPickRef,
   fileNameRef: () => lastSaveName, suggestedNameRef: () => suggestedSaveName(), saveSeqRef: () => saveSeq, resetGame, mobsRef: () => mobs, recipe: () => recipe(),
   creativeRef: () => creative, setCreative: v => setMode(v), setMode,
-  dropOne, dropHotbarStack, droppedItemsRef: () => droppedItems, removeItemEntity: it => { const i = droppedItems.indexOf(it); if (i >= 0) { scene.remove(it.mesh); droppedItems.splice(i, 1); } }, spawnItem, creativePickEl: () => document.getElementById('creativeInv'),
+  dropOne, dropHotbarStack, droppedItemsRef: () => droppedItems, removeItemEntity: it => { const i = droppedItems.indexOf(it); if (i >= 0) { scene.remove(it.mesh); droppedItems.splice(i, 1); } }, spawnItem, spawnItemRef: spawnItem, creativePickEl: () => document.getElementById('creativeInv'),
   setCreativeTab: (t) => { creativeTab = t; renderInv(); }, setCreativeQuery: (q) => { creativeQuery = q; renderInv(); },
   creativeIds: () => creativeFiltered(), creativeCategoryOf: (id) => creativeCategory(id), renderInvRef: () => renderInv(),
   spawnRef: () => SPAWN,

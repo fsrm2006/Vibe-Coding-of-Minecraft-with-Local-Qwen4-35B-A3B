@@ -2416,6 +2416,7 @@ async function run() {
   pump(5);                                                               // r190：刷出当帧 pos 还悬在出生点（重力未结算）→ 补泵几帧让落地结算完成，消除偶发「悬空」假失败
   const mobBad = mc.mobsRef().filter(m => {
     if (m.vel.y < -0.2) return false;                       // 正在下落（第一帧重力 vel.y≈-0.38），不算悬空异常
+    if (m.vel.y > 0.5) return false;                        // r200 flake 修：遇障碍 hop（vel.y=8.2）采样在半空属正常，不是悬空 bug
     const cy = Math.floor(m.pos.y - 0.05);
     const x0 = Math.floor(m.pos.x - 0.5), x1 = Math.floor(m.pos.x + 0.5);
     const z0 = Math.floor(m.pos.z - 0.5), z1 = Math.floor(m.pos.z + 0.5);
@@ -3852,6 +3853,21 @@ async function run() {
   pump(40);   // 0.45s 动画应回收
   if (mc.dyingMobsRef() !== 0) throw new Error('r195：沉没动画未回收');
   console.log('ASSERT r195 mob death: 入池 + 半秒回收 ✓');
+}
+// ---- r200：掉落物原版式合并（近距离同类并堆；合后超满堆不合） ----
+{
+  mc.setBlock(61.5, 3, 0, 0, 0);
+  const near2 = () => mc.droppedItemsRef().filter(d => d.id === 2 && (d.pos.x - 60.5) * (d.pos.x - 60.5) + (d.pos.z - 0.5) * (d.pos.z - 0.5) < 9);
+  mc.spawnItemRef(2, 3, 60.5, 3.2, 0.5);
+  mc.spawnItemRef(2, 3, 60.6, 3.2, 0.5);
+  const ds = near2();
+  if (ds.length !== 1 || ds[0].count !== 6) throw new Error('r200：同类掉落未并堆：' + JSON.stringify(ds.map(d => [d.id, d.count])));
+  mc.spawnItemRef(2, 40, 60.5, 3.2, 0.5);
+  mc.spawnItemRef(2, 40, 60.6, 3.2, 0.5);
+  const ds2 = near2();
+  if (ds2.length !== 2) throw new Error('r200：超满堆不应合并：' + JSON.stringify(ds2.map(d => d.count)));
+  for (const d of ds2) mc.removeItemEntity(d);
+  console.log('ASSERT r200 drop merge: 近距离同类并堆 + 超满堆不合 ✓');
 }
 
 // ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----
