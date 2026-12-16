@@ -3835,6 +3835,23 @@ async function run() {
   console.log('ASSERT r193 tiers/particles: 低/高组合生效 + 破坏碎屑 + 寿命回收 ✓');
 }
 
+// ---- r195：生物死亡沉没动画（入池 → 半秒回收） ----
+{
+  mc.setCreative(false);
+  const zx = px + 40, zz = pz + 40, zy = mc.surfaceHeightRef(zx, zz);
+  const zm = mc.spawnMob('zombie', zx + 0.5, zy + 1, zz + 0.5);
+  mc.pos.set(zx + 0.5, zy + 1, zz + 0.5); pump(1);
+  for (let i = 0; i < 9; i++) mc.hotbarRef()[i] = null;   // 清空快捷栏防 giveItem 落主背包（槽满时）
+  mc.giveItem(233, 1); mc.selectSlot(0);   // 钻石剑 7 伤（空手 1 伤要 20 下）
+  let hits = 0;
+  while (mc.mobsRef().includes(zm) && hits < 12) { zm.hitCd = 0; if (mc.attackMob(zm)) hits++; pump(2); }   // 受击无敌帧靠帧衰减；smoke 泵帧 dt 基准不可靠（pump 假时钟 vs 真时钟 last），断言直接清零 hitCd 模拟原版节奏   // 受击 0.5s 无敌帧需泵帧衰减 hitCd（31 帧=0.496s 不够）
+  if (mc.mobsRef().includes(zm)) throw new Error('r195：僵尸打不死 hits=' + hits + ' hp=' + zm.hp + ' held=' + JSON.stringify(mc.hotbarRef()[mc.slotRef ? mc.slotRef() : 0]));
+  if (mc.dyingMobsRef() !== 1) throw new Error('r195：死亡未入沉没动画池：' + mc.dyingMobsRef());
+  pump(40);   // 0.45s 动画应回收
+  if (mc.dyingMobsRef() !== 0) throw new Error('r195：沉没动画未回收');
+  console.log('ASSERT r195 mob death: 入池 + 半秒回收 ✓');
+}
+
 // ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----
 if (process.env.FUZZ === '1') {
   let seed = 987654321; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;

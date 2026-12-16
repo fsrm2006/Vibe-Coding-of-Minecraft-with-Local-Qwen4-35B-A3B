@@ -3278,6 +3278,22 @@ function removeMob(m) {
   scene.remove(m.group);
   const i = mobs.indexOf(m); if (i >= 0) mobs.splice(i, 1);
 }
+// r195：死亡沉没动画——先移出 mobs（不再更新/碰撞），模型缩小+下沉半秒后移除（原版死亡即消失的柔和版）
+const dyingMobs = [];
+function startMobDeath(m) {
+  const i = mobs.indexOf(m); if (i >= 0) mobs.splice(i, 1);
+  dyingMobs.push({ g: m.group, t: 0 });
+}
+function updateDyingMobs(dt) {
+  for (let i = dyingMobs.length - 1; i >= 0; i--) {
+    const d = dyingMobs[i]; d.t += dt;
+    const s = Math.max(0.01, 1 - d.t / 0.45);
+    if (d.g.scale && d.g.scale.set) d.g.scale.set(s, s, s);   // 桩件环境 Group 可能无 scale（spawnMob 同款守卫）
+    d.g.position.y -= dt * 0.5;
+    if (d.t >= 0.45) { scene.remove(d.g); dyingMobs.splice(i, 1); }
+  }
+}
+function clearDyingMobs() { for (const d of dyingMobs) scene.remove(d.g); dyingMobs.length = 0; }
 function mobSpawnTick() {
   const e = sunElev();
   const night = e < 0.05;
@@ -3435,7 +3451,7 @@ function attackMob(m) {
     totalKills++;   // 统计：累计击杀数
     if (m.type === 'zombie') zombieKills++;   // 成就「长夜猎手」计数
     mobTint(m, false);
-    removeMob(m);
+    startMobDeath(m);   // r195：死亡沉没动画（原瞬时 removeMob）
     dropMobLoot(m);
     return true;
   }
@@ -5135,6 +5151,7 @@ function resetGame() {                    // 重置：重新生成世界 + 清�
   for (const m of mobs) scene.remove(m.group); mobs.length = 0;
   for (const it of droppedItems) scene.remove(it.mesh); droppedItems.length = 0;
   clearBlockParts();
+  clearDyingMobs();   // r195：重置/读档清死亡动画池
   supX = Math.floor(pos.x); supZ = Math.floor(pos.z); standY = pos.y;   // 潜行支撑锚点随出生点重置
   vel.set(0, 0, 0); yaw = 0; pitch = 0; fly = false;
   health = 20; hunger = 20; oxygen = 20; exhaustion = 0; poisonUntil = 0; regenTick = 0; exhPayTick = 0;
@@ -5326,6 +5343,7 @@ function applyPayload(p) {
   for (const m of mobs) scene.remove(m.group); mobs.length = 0;
   for (const it of droppedItems) scene.remove(it.mesh); droppedItems.length = 0;
   clearBlockParts();
+  clearDyingMobs();   // r195：重置/读档清死亡动画池
   if (Array.isArray(p.items)) for (const a of p.items) {
     const it = spawnItem(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
     if (it) it.age = a[8] ?? 0;
@@ -6132,6 +6150,7 @@ function loop(now) {
   renderBars();                                   // 护甲条/生命条按缓存刷新：穿戴变化（含直接改数组）立即反映
   updateItems(dt);
   updateBlockParts(dt);   // 破坏粒子（重力 + 淡出）
+  updateDyingMobs(dt);   // r195：生物死亡沉没动画
   updateUnderwaterView();   // 水下视效（进/出水切换 + 持续雾覆盖）
   updateWeatherFx(dt);   // 天气状态机 + 雨/雪粒子 + 雨天雾
   updateHandView(dt);   // 手持物品切换 + 挥臂动画
@@ -6184,7 +6203,7 @@ window.__mc = {
   mobModelRef: (type) => mobModel(type),
   tempAtRef: (x, z) => tempAt(x, z),
   invOpenRef: () => invOpenFlag, openInv, closeInv,
-  tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, attackMob, eatSelected,
+  tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),
   setHunger: v => { hunger = clamp(v, 0, 20); }, setHealth: v => { health = clamp(v, 0, 20); },

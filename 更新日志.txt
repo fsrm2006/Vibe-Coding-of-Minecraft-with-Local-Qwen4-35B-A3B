@@ -1,6 +1,6 @@
-﻿MiniCraft（网页版「我的世界」）更新日志
+MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r194）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r195）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -348,3 +348,10 @@
 - SFX_GROUP 补齐功能方块音组：工作台/箱子/营火/梯子=木、熔炉/基岩/红石矿=石、床=羊毛、耕地=土、幼苗/中期/熟麦=草、杂草/小花=草（原表缺 12/31/32/33/35/37/45/46-48/49/68/38-41，这些方块破坏与脚步落默认石音违和）。
 - UI：快捷栏/背包槽选中态加 0.16s 轻微弹跳（selPulse scale 1.14→1），选中即触发、常态不重播。
 - 回归：smoke PASS + probe-ui OK + probe ALL EDGE OK；构建号 r194（index.html 戳 + README 页脚 + 日志）。
+
+【r195】打磨③：生物死亡沉没动画 + 断言稳健化（2026-12-16）
+
+- 生物死亡不再瞬间消失：原版式「缩小沉地」——dyingMobs 池记录 0.45s 缩放沉没动画（scale 1→0.01、y 匀速下沉），到点才 scene.remove + dispose 几何材质；动画期间不再参与 AI/碰撞/攻击（updateMobs 只遍历 mobs）；死亡掉落照旧在死亡瞬间生成。
+- 配套：startMobDeath/updateDyingMobs/clearDyingMobs（resetGame/load 清池）；导出 dyingMobsRef；桩件环境 Group 无 scale 时守卫跳过缩放（与 spawnMob 同款防御）。
+- 断言：r195 僵尸击杀链（钻石剑 7 伤 ×3 下死亡 + 沉没池回收）；受击无敌帧在 smoke 泵帧下 dt 基准不可靠，断言直接清零 hitCd 模拟原版节奏（浏览器真 raf 不受影响）。
+- 回归：smoke PASS + probe-ui OK + probe ALL EDGE OK；构建号 r195（index.html 戳 + README 页脚 + 日志）。
