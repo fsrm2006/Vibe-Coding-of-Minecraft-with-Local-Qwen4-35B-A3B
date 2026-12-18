@@ -45,6 +45,10 @@
   #breath { display: flex; gap: 1px; justify-content: flex-end; margin-top: 1px; }
   #breath canvas { width: 16px; height: 16px; image-rendering: pixelated; }   /* r186：气泡图标 14→16px 与饥饿行同尺寸，两行对齐 */
   #hotbarLabel { bottom: 90px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.9); opacity: .9; }
+  #xpWrap { bottom: 62px; left: 50%; transform: translateX(-50%); width: 182px; pointer-events: none; }
+  #xpTrack { height: 5px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.28); }
+  #xpFill { height: 100%; width: 0%; background: #7ed957; }
+  #xpLevel { display: block; text-align: center; color: #7ed957; font-size: 12px; font-weight: 700; text-shadow: 0 1px 2px #000; margin-bottom: 2px; }
   #hotbar { bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; pointer-events: auto; }
 
   .slot { width: 42px; height: 42px; background: rgba(20, 24, 30, .72); border: 2px solid #6b7683; border-radius: 4px;
@@ -226,6 +230,7 @@
     <div class="barCol"><div class="bar" id="hunger"></div><div id="breath"></div></div>
   </div>
 </div>
+<div class="hud" id="xpWrap"><span id="xpLevel">0</span><div id="xpTrack"><div id="xpFill"></div></div></div>
 <div class="hud" id="hotbarLabel"></div>
 <div class="hud" id="hotbar"></div>
 <div id="toast"></div>
@@ -323,7 +328,7 @@
   </div>
   <div id="timeRow"><span id="timeLabel">时间 03:00</span><input id="timeSlider" type="range" min="0" max="23999" step="50" value="3000"></div>
   <div id="saveStatus"></div>
-<div id="buildStamp">构建 r215 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
+<div id="buildStamp">构建 r216 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
   <div class="keys">
     <b>移动</b> WASD（双击 W 疾跑，飞行中也可疾跑 · 按住 Ctrl 潜行：慢走且不会从方块边缘掉落 · 梯上按住 Space 攀爬 / Ctrl 下爬） · <b>跳跃</b> Space（水中按住上浮，可按空格跨步上岸） · <b>飞行</b> 双击 Space 切换（仅创造模式）<br>
     <b>破坏</b> 鼠标左键（对生物 = 攻击） · <b>放置</b> 鼠标右键（门 = 开/关；手持食物 = 吃；梯子 = 贴墙侧放；钓竿 = 抛竿/收竿；桶 = 舀水/岩浆或放置水源） · <b>快捷栏</b> 1–9 / 滚轮 / 点击槽位<br>

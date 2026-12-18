@@ -1007,6 +1007,7 @@ function wearTool(s, n) {
 }
 // 掉落映射（原版式）：石头掉圆石、矿石掉物品、草掉泥土
 const DROP_MAP = { 3: 4, 19: 105, 20: 106, 34: 107, 36: 110 };
+const XP_ORE = { 19: 1, 20: 2, 34: 3, 35: 4, 36: 6 };   // r216 挖矿石经验：煤 1/铁 2/金 3/红石 4/钻石 6（原版区间取中值）
 const SMELT = { 106: 108, 107: 109, 101: 114, 102: 115, 113: 116, 103: 117, 4: 3, 5: 9, 14: 5 };   // 粗铁→铁锭、粗金→金锭、生肉→熟肉（含羊肉）、圆石→石头、沙→玻璃、砂砾→沙
 const FUEL = { 105: 8, 7: 4, 21: 4, 23: 4, 6: 1, 104: 0.5 };   // 每件燃料可烧制的件数（煤 8、原木 4、木板 1）
 const SMELT_TIME = 10;                                          // 每件 10 秒
@@ -3715,6 +3716,7 @@ function raycastMob(origin, dir, maxDist) {
   return best;
 }
 function dropMobLoot(m) {                          // r169：生物掉落统一入口（攻击与白天燃烧致死共用）
+  spawnXPOrb(m.pos.x, m.pos.y + 0.6, m.pos.z, (m.type === 'zombie' || m.type === 'skeleton' || m.type === 'spider' || m.type === 'creeper') ? 5 : 2);   // r216：击杀经验球（敌对 5/被动 2）
   if (m.type === 'pig') addItem(101, 1 + (Math.random() < 0.5 ? 1 : 0));            // 生猪排 1~2
   else if (m.type === 'cow') { addItem(102, 1 + Math.floor(Math.random() * 3)); addItem(112, 1 + Math.floor(Math.random() * 2)); }   // 生牛肉 1~3 + 皮革 1~2
   else if (m.type === 'sheep') { addItem(103, 1); addItem(30, 1 + Math.floor(Math.random() * 2)); }   // 生羊肉 + 羊毛 1~2
@@ -4312,6 +4314,49 @@ function spawnItem(id, count, x, y, z, vx = 0, vy = 0, vz = 0) {
   droppedItems.push({ id, count, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(vx, vy, vz), mesh, age: 0, onGround: false });
   if (droppedItems.length > 240) { const old = droppedItems.shift(); scene.remove(old.mesh); }
 }
+// ---------- r216 经验球（原版式：矿脉/击杀/烧炼掉落经验球，靠近吸引吸收；等级公式每级 7+2*level） ----------
+const xpOrbs = [];
+let xp = 0, xpLevel = 0;
+let _xpGeo = null, _xpMat = null;
+const xpNeed = l => 7 + 2 * l;
+function spawnXPOrb(x, y, z, value) {
+  if (xpOrbs.length >= 60) return;                       // 上限防刷怪场堆积
+  if (!_xpGeo) { _xpGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16); _xpMat = new THREE.MeshBasicMaterial({ color: 0x9ff542 }); }
+  const mesh = new THREE.Mesh(_xpGeo, _xpMat);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  xpOrbs.push({ pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.4, (Math.random() - 0.5) * 1.2), value, age: 0, mesh });
+}
+function removeXpOrb(i) { const o = xpOrbs[i]; scene.remove(o.mesh); xpOrbs.splice(i, 1); }
+function clearXPOrbs() { for (const o of xpOrbs) scene.remove(o.mesh); xpOrbs.length = 0; }
+function gainXP(n) {
+  xp += n;
+  while (xp >= xpNeed(xpLevel)) { xp -= xpNeed(xpLevel); xpLevel++; }
+  updateXpDOM();
+}
+function updateXPOrbs(dt) {
+  for (let i = xpOrbs.length - 1; i >= 0; i--) {
+    const o = xpOrbs[i]; o.age += dt;
+    if (o.age > 120 || o.pos.y < pos.y - 10) { removeXpOrb(i); continue; }   // 超时/落虚空消失
+    const dx = pos.x - o.pos.x, dy = (pos.y + 1.2) - o.pos.y, dz = pos.z - o.pos.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < 3.5 && d > 0.001) { const k = 6 * dt / d; o.vel.x += dx * k; o.vel.y += dy * k; o.vel.z += dz * k; }   // 吸引（3.5 格内飞向玩家）
+    o.vel.y = Math.max(o.vel.y - 12 * dt, -8);
+    o.pos.x += o.vel.x * dt; o.pos.y += o.vel.y * dt; o.pos.z += o.vel.z * dt;
+    if (d < 0.9) { gainXP(o.value); uiSound.click(); removeXpOrb(i); continue; }   // 接触吸收
+    o.mesh.position.copy(o.pos);
+    o.mesh.rotation.y += dt * 3;
+  }
+}
+const xpWrapEl = typeof document !== 'undefined' ? document.getElementById('xpWrap') : null;
+const xpLevelEl = typeof document !== 'undefined' ? document.getElementById('xpLevel') : null;
+const xpFillEl = typeof document !== 'undefined' ? document.getElementById('xpFill') : null;
+function updateXpDOM() {
+  if (!xpWrapEl) return;
+  xpWrapEl.style.display = creative ? 'none' : 'block';   // 原版：创造模式不显示经验条
+  if (xpLevelEl) xpLevelEl.textContent = String(xpLevel);
+  if (xpFillEl) xpFillEl.style.width = Math.round(Math.min(1, xp / xpNeed(xpLevel)) * 100) + '%';
+}
 const ITEM_AXES = ['x', 'y', 'z'];   // r203 perf：提到循环外，避免每掉落物每帧分配数组
 function updateItems(dt) {
   for (let i = droppedItems.length - 1; i >= 0; i--) {
@@ -4905,6 +4950,7 @@ function finishBreak(cell) {
     if (dropId === 35) addItem(111, 4 + Math.floor(Math.random() * 2));   // 红石矿掉 4~5 个红石粉
     else if (dropId) addItem(dropId, 1);
     if (id === 48) addItem(120, 1);                          // 熟小麦额外掉 1 种子（r169）
+    if (XP_ORE[id]) spawnXPOrb(x + 0.5, y + 0.5, z + 0.5, XP_ORE[id]);   // r216：挖矿石给经验球（煤 1/铁 2/金 3/红石 4/钻石 6）
   }
 }
 // 瞬时破坏（创造模式与测试用）；可选传入格子（测试/脚本用），否则按视线射线
@@ -5082,6 +5128,7 @@ function tickFurnaces(dt) {
         if (f.in.count <= 0) f.in = null;
         if (f.out && f.out.id === smelt) f.out.count = Math.min(STACK, f.out.count + 1);
         else if (!f.out) f.out = { id: smelt, count: 1 };
+        spawnXPOrb(x + 0.5, y + 0.8, z + 0.5, 1);   // r216：烧炼完成给经验球（原版每件烧炼给经验）
       }
     } else {
       f.burn = Math.max(0, f.burn - dt);     // 没原料/没燃料：火逐渐熄灭
@@ -5559,6 +5606,7 @@ async function pickOpenFile() {             // 每次都弹窗口；用户取消
   } catch (e) { return null; }
 }
 function resetGame() {                    // 重置：重新生成世界 + 清空生物/掉落物/玩家状态
+  clearXPOrbs(); xp = 0; xpLevel = 0; updateXpDOM();   // r216：经验球/等级重置
   for (const g of chunkGroups.values()) scene.remove(g);   // 清空区块网格与数据（旧世界的建筑必须消失）
   chunkGroups.clear(); CHUNKS.clear(); pendingMesh.clear(); genQueue.clear(); pendingRelight.clear(); lightPendingKeys.clear(); repaintQueue = []; coInvalidate();
   preGen.clear();                              // r175：旧世界的预生成区块作废（worker 本身无状态，保留复用）
@@ -5611,6 +5659,7 @@ async function saveGame() {
       spawn: [SPAWN.x, SPAWN.y, SPAWN.z],
     seed: WSEED,   // r178：世界种子（读档还原，保证后续新生成区块与旧世界一致）
       hotbar: stacksToPairs(hotbar), main: stacksToPairs(mainInv), cursor: cursor ? (cursor.dur !== undefined ? [cursor.id, cursor.count, cursor.dur] : [cursor.id, cursor.count]) : null,
+      xp, xpl: xpLevel,   // r216：经验/等级入档
       health, hunger, oxygen,
       items: droppedItems.map(it => [it.id, it.count, it.pos.x, it.pos.y, it.pos.z, it.vel.x, it.vel.y, it.vel.z, it.age]),
       mobs: mobs.map(m => [m.type, m.pos.x, m.pos.y, m.pos.z, m.hp, m.baby ? 1 : 0, m.growT || 0]),   // r215：幼体标记与成长计时入档
@@ -5788,6 +5837,7 @@ function applyPayload(p) {
     const m = spawnMob(a[0], a[1], a[2], a[3]);
     if (m) { m.hp = a[4] ?? 10; if (a[5]) makeBaby(m), m.growT = a[6] || 600; }   // r215：旧档五元组读回即成年
   }
+  xp = p.xp || 0; xpLevel = p.xpl || 0; updateXpDOM();   // r216：经验/等级还原（旧档缺省 0）
   // ver 6：熔炉 / 箱子 / 工作台内容与穿戴装备还原
   furnaces.clear(); chests.clear(); workbenches.clear();
   if (p.ver >= 6) {
@@ -6606,6 +6656,7 @@ function loop(now) {
   processRepaint(6, 4);                        // r172：8→6，昼夜周期重绘摊得更平；r187：4ms 时间闸
   clouds.position.x = pos.x; clouds.position.z = pos.z;
   if (started && !uiPause) { updateMining(dt); updateWater(); updateLava(dt); }   // r214：岩浆流动每帧驱动（内部 1.5s 步进）
+  if (started && !uiPause) updateXPOrbs(dt);                     // r216：经验球吸引/吸收（暂停即停）
   // r169：准星选中方块描边跟随（界面打开/未开始时隐藏）
   if (started && !uiPause) {
     const selHit = ray();
@@ -6746,6 +6797,7 @@ window.__mc = {
   absorbRef: () => absorb, setAbsorb: v => { absorb = v; renderBars(); },
   zoomHeldRef: () => zoomHeld, shakeRef: () => ({ shakeT, shakeAmp }),
   tntPrimeRef: primeTnt, primedTntCountRef: () => primedTnt.size, boneMealRef: useBoneMealAt, explodeAtRef: explodeAt,
+  xpRef: () => ({ xp, level: xpLevel }), orbsRef: () => xpOrbs, spawnXPOrbRef: spawnXPOrb, posRef: () => pos,   // r216：经验测试钩子 + 玩家当前位置（smoke 用，px/pz 是开局快照）
   camRef: () => ({ p: [camera.position.x, camera.position.y, camera.position.z], r: [camera.rotation.x, camera.rotation.y, camera.rotation.order] }),   // r209 DBG：相机位姿（smoke 几何断言用）
 };
 })();

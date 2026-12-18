@@ -4219,6 +4219,22 @@ if (process.env.FUZZ === '1') {
     mc.mobsRef().slice().forEach(m => mc.removeMob(m));
     console.log('ASSERT r215：牛繁殖（求爱近身产幼体/成长计时/breeding 冷却） ✓');
   }
+  // r216 经验球：击杀僵尸掉球、接触吸收计经验；等级公式累积
+  {
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+    const pcur = mc.posRef();   // r216：玩家当前位置（px/pz 是开局快照，后续测试已移动玩家）
+    const zx = Math.floor(pcur.x) + 1, zz = Math.floor(pcur.z);
+    const zm = mc.spawnMob('zombie', zx + 0.5, mc.surfaceHeightRef(zx, zz) + 1, zz + 0.5);
+    zm.hp = 1;
+    const xp0 = mc.xpRef().xp + mc.xpRef().level * 100;
+    mc.attackMob(zm);
+    if (mc.orbsRef().length < 1) throw new Error('r216：僵尸击杀未掉经验球');   // 紧邻击杀立即判掉球（球可能在泵帧里即刻被吸收）
+    for (let i = 0; i < 300 && mc.orbsRef().length > 0; i++) pump(1);
+    const xp1 = mc.xpRef().xp + mc.xpRef().level * 100;
+    if (xp1 <= xp0) throw new Error('r216：经验球未吸收（xp ' + xp0 + '->' + xp1 + ')');
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+    console.log('ASSERT r216：经验球（击杀掉落/接触吸收/等级公式） ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

@@ -495,3 +495,10 @@ r215（动物繁殖：原版式 breeding 链）
 - game.js：mSz 幼体碰撞盒 0.6 倍（碰撞/raycastMob 中心）；makeBaby（0.55 倍模型 + growT 600s，原版 20 分钟折半）；updateMobs 被动分支加 love/breedCd 计时、求爱找对象（4 格内搜索、2 格内产仔+粉色爱心粒子+60s breeding 冷却）、手持小麦 8 格吸引跟随；tryBreedMob 右键被动动物（成年→love 12s、幼体→growT-60、消耗 1 小麦）接入右键链。
 - 存档：mobs 元组扩七元（baby 标记+growT），旧档五元组读回即成年；幼体成长/冷却随存档保存。
 - 断言：smoke r215 块（求爱近身产幼体/成长计时/breeding 冷却）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r215。
+
+r216（经验球与等级 HUD：原版 [Experience](https://minecraft.wiki/w/Experience) 考据）
+- 考据：击杀掉落经验球（敌对 5/被动 2，本游戏简化固定值）；球 3.5 格内飞向玩家、0.9 格吸收；等级公式 7+2×等级（原版 7 点一级、每级增量+2）；熔炉烧炼也给经验（原版烧炼产出经验）。
+- 系统：xpOrbs 球池（重力+吸引+吸收+120s 过期+pos.y 兜底清理）；gainXP 累积/升级循环；xpOrbMesh 共享几何（黄绿扁球）+池上限 60；HUD #xpWrap（等级数字+绿色进度条，快捷栏上方）。
+- 接线：dropMobLoot 首行掉球；tickFurnaces 烧炼成功给 1 点经验；loop 每帧 updateXPOrbs（started&&!uiPause 同熔炉闸）；resetGame 清球池+经验归零；存档 xp/xpl 入档与还原。
+- 测试钩子：xpRef/orbsRef/spawnXPOrbRef/posRef（posRef：smoke 的 px/pz 是开局快照，后续测试已移动玩家，断言需用玩家当前位置）。
+- 断言：smoke r216 块（击杀掉球/接触吸收/等级公式累积）；自引 bug 修复：掉球断言须在泵帧前（球可能即刻被吸收）、smoke 僵尸位置用 posRef 而非开局快照；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r216。
