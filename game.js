@@ -2572,6 +2572,7 @@ const PW = 0.3, PH = 1.8, EYE = 1.55;
 let supX = 0, supZ = 0, standY = 0;   // 潜行时最近一次脚下有支撑的格子/高度（跨帧保持；探出边缘的上限按它算）
 const pos = new THREE.Vector3();
 const vel = new THREE.Vector3();        // 水平速度按原版加速度/阻力模型（单位/秒）
+const _fwdV = new THREE.Vector3(), _rightV = new THREE.Vector3(), _eulY = new THREE.Euler(), _rayV = new THREE.Vector3();   // r212 perf：每帧热路径临时对象复用（移动基向量/视线方向零分配）
 let onGround = false, fly = false, sprintTapped = false, sneak = false;
 let sneakEye = 0;   // 潜行视角下沉量（平滑过渡）
 const eyeY = () => pos.y + EYE - sneakEye;
@@ -2904,8 +2905,9 @@ function update(dt) {
     return;
   }
 
-  const fwd = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(0, yaw, 0));
-  const right = new THREE.Vector3(1, 0, 0).applyEuler(new THREE.Euler(0, yaw, 0));
+  const _sy = Math.sin(yaw), _cy = Math.cos(yaw);   // r212 perf：零分配基向量（直接三角展开，免 Euler 临时对象；等价于 applyEuler(Y)）
+  const fwd = _fwdV.set(-_sy, 0, -_cy);
+  const right = _rightV.set(_cy, 0, -_sy);
   const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   const mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS ? 1 : 0);
   inWater = playerCellWater();   // 模块级：供 collideAxis 跨步判定使用
@@ -3760,8 +3762,8 @@ function raycastVoxel(origin, dir, maxDist) {
   }
   return null;
 }
-const ray = () => raycastVoxel(camera.position, new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation), 6);
-const rayDir = () => new THREE.Vector3(0, 0, -1).applyEuler(camera.rotation);
+const rayDir = () => _rayV.set(0, 0, -1).applyEuler(camera.rotation);   // r212 perf：临时对象复用，准星每帧 ray() 零分配
+const ray = () => raycastVoxel(camera.position, rayDir(), 6);
 
 const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.002, 1.002, 1.002)), new THREE.LineBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.55 }));
 scene.add(outline);

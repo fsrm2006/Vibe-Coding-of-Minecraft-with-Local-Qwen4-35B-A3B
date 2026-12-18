@@ -4163,28 +4163,30 @@ if (process.env.FUZZ === '1') {
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
-  const bench = (label, n, setup) => {
+  const bench = (label, n, setup, capMs) => {
     if (setup) setup();
     pump(10);
     const t0 = performance.now();
     pump(n);
     const ms = (performance.now() - t0) / n;
     console.log(`PERF ${label}: ${ms.toFixed(3)}ms/frame`);
+    // r212：性能回归上限（宽松阈值，只拦数量级回退；阈值按本地实测×3 余量）
+    if (capMs && ms > capMs) throw new Error(`PERF 回归：${label} ${ms.toFixed(2)}ms/frame > ${capMs}ms`);
   };
   mc.setCreative(true); mc.setDayTicks(6000);
-  bench('idle', 200);
+  bench('idle', 200, null, 6);
   bench('mobs30', 200, () => {
     const kinds = ['zombie', 'spider', 'creeper', 'pig', 'cow', 'sheep', 'chicken'];
     for (let i = 0; i < 30; i++) { const a = i * 0.7, r = 6 + (i % 5); mc.spawnMob(kinds[i % 7], mc.pos.x + Math.cos(a) * r, mc.pos.y + 1, mc.pos.z + Math.sin(a) * r); }
-  });
+  }, 10);
   bench('items80', 200, () => {
     for (let i = 0; i < 80; i++) mc.spawnItem(3, 1, mc.pos.x + (i % 10) - 5, mc.pos.y + 2, mc.pos.z + ((i / 10) | 0) - 4);
     pump(150);                                   // 先落地进入静止路径
-  });
+  }, 10);
   bench('rain+parts', 200, () => {
     mc.setWeather('rain');
     for (let i = 0; i < 20; i++) mc.tryBreak({ x: Math.floor(mc.pos.x) + (i % 5), y: Math.floor(mc.pos.y) + 1, z: Math.floor(mc.pos.z), id: 1 });
-  });
+  }, 10);
   mc.setWeather('clear');
   console.log('PERF bench done');
 }
