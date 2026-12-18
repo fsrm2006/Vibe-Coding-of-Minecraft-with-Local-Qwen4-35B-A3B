@@ -3077,7 +3077,7 @@ function spawnArrow(m) {
   const dx = pos.x - sx, dy = pos.y + 1.2 - sy, dz = pos.z - sz;
   const l = Math.hypot(dx, dy, dz) || 1;
   const sp = 26;                                    // 箭速（格/秒）：快而平直的原版手感
-  arrows.push({ pos: new THREE.Vector3(sx, sy, sz), vel: new THREE.Vector3(dx / l * sp, dy / l * sp, dz / l * sp), life: 6, mesh: arrowMesh() });
+  arrows.push({ pos: new THREE.Vector3(sx, sy, sz), vel: new THREE.Vector3(dx / l * sp, dy / l * sp, dz / l * sp), life: 6, mesh: arrowMesh(), shooter: m, grace: 0 });
 }
 function updateArrows(dt) {
   for (let i = arrows.length - 1; i >= 0; i--) {
@@ -3087,6 +3087,16 @@ function updateArrows(dt) {
     a.pos.x += a.vel.x * dt; a.pos.y += a.vel.y * dt; a.pos.z += a.vel.z * dt;
     let dead = a.life <= 0;
     if (!dead && isSolid(get(Math.floor(a.pos.x), Math.floor(a.pos.y), Math.floor(a.pos.z)))) dead = true;   // 插墙消失
+    if (!dead) for (const m of mobs) {                                    // r206 原版化：箭命中生物（3 伤 + 闪红），盒式判定贴近原版生物碰撞箱；跳过射手自己避免射出瞬间自命中
+      if (m === a.shooter) continue;
+      const ms = MOB_SIZE[m.type] || { w: 0.4, h: 1.5, cy: 0.8 };
+      if (Math.abs(a.pos.y - (m.pos.y + ms.cy)) < ms.h * 0.5 + 0.3 &&
+          Math.hypot(a.pos.x - m.pos.x, a.pos.z - m.pos.z) < ms.w * 0.5 + 0.4) {
+        m.hp -= 3; m.flashT = 0.5; mobTint(m, true);
+        if (m.hp <= 0) startMobDeath(m);
+        dead = true; break;
+      }
+    }
     if (!dead && Math.hypot(a.pos.x - pos.x, a.pos.y - (pos.y + 0.9), a.pos.z - pos.z) < 0.6) { damagePlayer(3, '被小白箭射死'); dead = true; }
     if (dead) { a.mesh.visible = false; arrowPool.push(a.mesh); arrows.splice(i, 1); }
     else {
@@ -6378,6 +6388,7 @@ window.__mc = {
   tempAtRef: (x, z) => tempAt(x, z),
   invOpenRef: () => invOpenFlag, openInv, closeInv,
   tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, arrowsRef: () => arrows, clearArrows, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子；r204：箭矢钩子
+  spawnArrowRef: spawnArrow,   // r206：测试钩子（手动放箭验证箭-生物命中）
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),
   setHunger: v => { hunger = clamp(v, 0, 20); }, setHealth: v => { health = clamp(v, 0, 20); },

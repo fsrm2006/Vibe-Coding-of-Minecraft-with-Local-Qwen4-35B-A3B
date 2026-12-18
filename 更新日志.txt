@@ -427,4 +427,8 @@ MiniCraft（网页版「我的世界」）更新日志
 - Bug 修复：cropSet（作物结算集合）是运行期内存不持久化 → 存档里的作物读档后永久停止生长（tickCrops 只结算集合内的格）。修复：applyPayload 在清集合后扫描全部已加载区块，把存量作物格（46/47）按绝对坐标键重新注入 cropSet。
 - 测试钩子：rleEncodeRef/CLENRef/chunkRef（构造存档往返 payload 用）；smoke 新断言 r205：种作物 → 构造单区块 payload 读档 → 作物格还原 + 重新入集 + 90 帧结算不误删。
 - 原版化：triggerLightning 落点 3.5 格内生物受 5 伤 + 击退 + 闪红 + 致死掉落（原版闪电对生物近似秒杀，取温和值）。
-- 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r205。
+- 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r205。【r206】Bug 猎续：箭命中生物（原版化）+  combat 断言稳固化（2026-12-19）
+
+- 原版化：箭命中生物——updateArrows 增加生物盒式命中判定（3 伤 + 闪红 + 致死掉落；跳过射手自己避免射出瞬间自命中）；生物挡在箭路上时玩家被保护。
+- 断言稳固（随机地形 flake 治理）：r204 走廊清障挖到贴地（3 列宽、先清障再取地表高）；r206 僵尸帧后复位位置（AI 追击会走出挡箭列）+ 满血顶住自然回血；白天被动动物刷新窗口 300→900 帧（刷新每 2s 概率 spawn，短窗口偶发全空）。
+- 回归：smoke ×2 PASS（fps 62，r204/r206 断言全绿）+ probe ALL EDGE OK + probe-ui OK；构建号 r206。

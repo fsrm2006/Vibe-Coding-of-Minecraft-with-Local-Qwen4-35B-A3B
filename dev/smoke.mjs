@@ -537,6 +537,11 @@ async function run() {
   mc.pos.set(px + 0.5, ph + 1, pz + 0.5);
   mc.vel.set(0, 0, 0);
   mc.setYaw(0);
+  // r206 稳固：先平整周边地形（随机地形下邻柱山丘/沟谷会让台阶断言 flake）
+  for (let x = px - 2; x <= px + 2; x++) for (let z = pz - 2; z <= pz + 2; z++) {
+    for (let y = ph + 1; y <= ph + 4; y++) mc.set(x, y, z, 0, 0);
+    if (mc.get(x, ph, z) === 0) mc.set(x, ph, z, 2, 0);
+  }
   for (let x = px - 2; x <= px + 2; x++) mc.set(x, ph + 1, pz - 1, 3);
   mc.keys.KeyW = true; pump(40); mc.keys.KeyW = false;
   if (Math.abs(mc.pos.y - (ph + 1)) > 1e-6) throw new Error(`贴台阶被自动抬升：pos.y=${mc.pos.y.toFixed(2)}`);
@@ -1432,7 +1437,7 @@ async function run() {
     mc.set(px + dx, ph, pz + dz, 1);
     for (let y = ph + 1; y <= ph + 2; y++) mc.set(px + dx, y, pz + dz, 0);
   }
-  pump(300);
+  pump(900);   // r206 稳固：刷新每 2s 一次尝试、概率 spawn，300 帧窗口偶发全空 → 扩到 15s
   const herd = mc.mobsRef().filter(m => m.type === 'cow' || m.type === 'sheep' || m.type === 'pig' || m.type === 'chicken');
   if (herd.length === 0) throw new Error(`白天未刷新被动动物（牛/羊/猪/鸡）：玩家(${mc.pos.x.toFixed(1)},${mc.pos.y.toFixed(1)},${mc.pos.z.toFixed(1)}) 现存 ${mc.mobsRef().map(m => m.type).join(',') || '无'} 脚下方块 ${mc.get(Math.floor(mc.pos.x), Math.floor(mc.pos.y - 0.5), Math.floor(mc.pos.z))}`);
   mc.setHunger(10);
@@ -3940,6 +3945,15 @@ async function run() {
   for (let i = 0; i < 120; i++) { zm2.vel.x = 0; zm2.vel.z = 0; pump(1); }
   if (zm2.hp < hpR) throw new Error('r202：雨天燃烧未浇灭');
   // r204：小白远程——6~9 格露天列站定拉弓放箭；箭命中玩家扣血或插墙消失；站定拉弓期间位移小
+  mc.removeMob(zm2);   // r206 前置：清掉 r202 留下的僵尸，避免箭命中链改变 r204 语义
+  const corridorBase = mc.surfaceHeightRef(Math.floor(px), Math.floor(pz));
+  const clearCorridor = (x0, x1, zc) => {   // r206 稳固：挖出贴地走廊保证视线（随机地形下山丘挡 LOS 会 flake）；z 向清 3 列（生物/箭落在半格上）
+    const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+    for (let x = lo; x <= hi; x++) for (let z = zc - 1; z <= zc + 1; z++) {
+      const gy = mc.surfaceHeightRef(x, z);
+      for (let y = corridorBase + 1; y <= gy + 8; y++) mc.setBlock(x, y, z, 0, 0);
+    }
+  };
   mc.setWeather('clear'); mc.setWeatherT(9999);
   mc.setDayTicks(6000);
   let sx = Math.floor(px) + 6;
@@ -3950,6 +3964,7 @@ async function run() {
     for (let y = g2 + 2; y <= g2 + 6; y++) if (mc.get(x, y, Math.floor(pz)) !== 0) { open = false; break; }
     if (open) { sx = x; break; }
   }
+  clearCorridor(sx, Math.floor(px), Math.floor(pz));   // r206 稳固：走廊清障保证视线（先清障再取地表高）
   const gk = mc.surfaceHeightRef(sx, Math.floor(pz));
   mc.spawnMob('skeleton', sx + 0.5, gk + 1, Math.floor(pz) + 0.5);
   const skm = mc.mobsRef()[mc.mobsRef().length - 1];
@@ -3963,6 +3978,26 @@ async function run() {
   if (drift > 3) throw new Error('r204：拉弓期间站定失效（漂移 ' + drift.toFixed(2) + '）');
   if (!(hpLow < hpS || sawEmpty)) throw new Error('r204：箭既未命中玩家也未插墙/超时消失');
   console.log('ASSERT r204 combat: 小白站定拉弓放箭（箭实体+池化）+ 命中/插墙 ✓');
+  // r206 原版化：箭命中生物（生物挡在玩家前面时箭被生物拦截，玩家不受伤害）
+  {
+    const zx = Math.floor(px) + 4, zz2 = Math.floor(pz);
+    clearCorridor(zx + 5, Math.floor(px), zz2);   // r206 稳固：走廊清障保证视线（先清障再取地表高）
+    const zy = mc.surfaceHeightRef(zx, zz2) + 1;
+    for (let dy = 0; dy < 4; dy++) mc.setBlock(zx, zy + dy, zz2, 0, 0);
+    mc.spawnMob('zombie', zx + 0.5, zy, zz2 + 0.5);
+    const zmb = mc.mobsRef()[mc.mobsRef().length - 1];
+    const hpb = zmb.hp;
+    mc.spawnMob('skeleton', zx + 5, zy, zz2 + 0.5);   // 僵尸身后 5 格同行列：箭 小白→玩家 必穿过僵尸
+    const sk2 = mc.mobsRef()[mc.mobsRef().length - 1];
+    mc.setHealth(20);   // r206 稳固：满血顶住自然回血（回血 cap 20），玩家血量变化只可能来自箭伤
+    const hp0 = mc.healthRef();
+    for (let i = 0; i < 240; i++) { pump(1); zmb.pos.x = zx + 0.5; zmb.pos.y = zy; zmb.pos.z = zz2 + 0.5; zmb.vel.x = 0; zmb.vel.z = 0; }   // r206 稳固：帧后复位僵尸位置（AI 追击会走出挡箭列）
+    const hpP = mc.healthRef();
+    if (zmb.hp >= hpb) throw new Error('r206：箭未命中身前僵尸（hp=' + zmb.hp + '）');
+    if (hpP !== hp0) throw new Error('r206：生物挡箭玩家仍受伤（hp=' + hpP + ' vs ' + hp0 + '）');
+    mc.removeMob(zmb); mc.removeMob(sk2); mc.clearArrows();
+    console.log('ASSERT r206: 箭命中生物 + 生物挡箭保护玩家 ✓');
+  }
   mc.setWeather('clear');
   mc.mobsRef().slice().forEach(m => mc.removeMob(m));
   mc.setDayTicks(6000);
