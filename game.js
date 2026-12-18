@@ -467,6 +467,12 @@ function makeTile(kind) {
       g.fillStyle = '#9a7242'; g.fillRect(4, 2, 8, 2); g.fillRect(4, 7, 8, 2); g.fillRect(4, 12, 8, 2);
       g.fillStyle = '#5a3d22'; g.fillRect(4, 3, 8, 1); g.fillRect(4, 8, 8, 1); g.fillRect(4, 13, 8, 1);
       break;
+    case 173: // 鸡蛋（r217）：透明底 + 奶油色椭圆蛋 + 淡斑（原版物品图标风格）
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#e8dcc4'; g.fillRect(5, 4, 6, 9); g.fillRect(4, 6, 8, 5); g.fillRect(6, 3, 4, 1); g.fillRect(6, 13, 4, 1);
+      g.fillStyle = '#d8c8a8'; g.fillRect(5, 10, 6, 2); g.fillRect(6, 5, 2, 2);
+      g.fillStyle = '#f4ecd8'; g.fillRect(6, 4, 3, 2);
+      break;
     case 171: // TNT（r207）：红身 + 白带黑「TNT」字（原版侧面纹理）
       g.fillStyle = '#9e2b25'; g.fillRect(0, 0, 16, 16);
       g.fillStyle = '#b8352c'; g.fillRect(0, 0, 16, 3); g.fillRect(0, 13, 16, 3);
@@ -940,6 +946,7 @@ const ITEMS = {
   142: { name: '蓝染料', tile: 169 },
   69: { name: 'TNT', tile: 171 },   // r207：TNT（方块 id 69 物品同号；打火石右键点燃）
   143: { name: '骨粉', tile: 172 },   // r207：骨粉（骨头合成；右键作物/草方块催熟/撒植被）
+  144: { name: '鸡蛋', tile: 173, food: 2, sat: 0.3 },   // r217：鸡蛋（鸡产出；原版可投掷/1/8 孵小鸡，此处简化为可食用）
   // 工具：kind 用途、tier 1木 2石 3铁 4钻（速度 2/4/6/8）；剑 damage 4/5/6/7
   200: { name: '木镐', tile: 61, tool: { kind: 'pick', tier: 1 } },
   201: { name: '石镐', tile: 62, tool: { kind: 'pick', tier: 2 } },
@@ -3306,7 +3313,8 @@ function mobModel(type) {
     legs.push(mobLeg(tex, [32, 32, 40, 48], 0.14, 0.4, -0.16, 0.4, -0.22));
     legs.push(mobLeg(tex, [40, 32, 48, 48], 0.14, 0.4, 0.16, 0.4, -0.22));
   } else if (type === 'sheep') {
-    g.add(mobPart(tex, 0.55, 0.45, 0.7, [16, 16, 32, 28], 0, 0.72, 0));       // 蓬松躯干比腿明显宽
+    const torso = mobPart(tex, 0.55, 0.45, 0.7, [16, 16, 32, 28], 0, 0.72, 0);       // 蓬松躯干比腿明显宽
+    g.add(torso); g.userData.torso = torso;   // r217：剪毛视觉引用（躯干缩比）
     g.add(mobFacePart(tex, 0.3, 0.34, 0.3, [0, 0, 8, 8], [8, 0, 16, 8], 0, 0.82, 0.42));
     g.add(mobPart(tex, 0.14, 0.1, 0.16, [48, 0, 52, 3], -0.2, 0.86, 0.36));
     g.add(mobPart(tex, 0.14, 0.1, 0.16, [48, 0, 52, 3], 0.2, 0.86, 0.36));    // 小耳朵（纯色）
@@ -3376,7 +3384,9 @@ function spawnMob(type, x, y, z) {
   const sc = MOB_SCALE[type] || 1;
   if (g.scale && g.scale.setScalar) g.scale.setScalar(sc);
   const m = { type, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(), yaw: Math.random() * 6.28,
-    hp: MOB_HP[type] ?? 10, wanderT: 0, hitCd: 0, atkCd: 0, flashT: 0, fleeT: 0, group: g };   // r169 bugfix：atkCd 与 hitCd 分离（原僵尸攻击复用 hitCd=1.2，导致玩家 1.2s 内无法反击）
+    hp: MOB_HP[type] ?? 10, wanderT: 0, hitCd: 0, atkCd: 0, flashT: 0, fleeT: 0, group: g,
+    torso: (g.userData && g.userData.torso) || null };   // r169 bugfix：atkCd 与 hitCd 分离（原僵尸攻击复用 hitCd=1.2，导致玩家 1.2s 内无法反击）；r217：躯干引用
+  if (type === 'chicken') m.eggT = 300 + Math.random() * 300;   // r217：原版 EggLayTime 6000~12000 ticks（5~10 分钟）
   scene.add(m.group); mobs.push(m); return m;
 }
 function makeBaby(m) {   // r215 繁殖：幼体 = 0.55 倍模型 + 成长计时（原版 20 分钟，此处 10 分钟）；喂小麦右键加速
@@ -3551,6 +3561,24 @@ function updateMobs(dt) {
   for (const m of mobs) {
     m.hitCd -= dt; m.atkCd = (m.atkCd || 0) - dt; m.kbT = (m.kbT || 0) - dt; m.wanderT -= dt; m.flashT -= dt; m.fleeT -= dt; m.aggro = (m.aggro || 0) - dt; m.roofT = (m.roofT || 0) - dt;
     m.love = (m.love || 0) - dt; m.breedCd = (m.breedCd || 0) - dt;   // r215 繁殖：求爱窗口与 breeding 冷却
+    // r217 原版产出行为：成年鸡 5~10 分钟产蛋（物品实体+pop 声）；鸡空中 flap 慢落；剪毛羊吃草方块 regrow 羊毛
+    if (m.type === 'chicken') {
+      m.vel.y = Math.max(m.vel.y, -2.5);   // 慢落（原版鸡扇翅缓降、免疫摔落；本游戏生物本无摔落伤害）
+      if (!m.baby) {
+        m.eggT = (m.eggT ?? 300) - dt;
+        if (m.eggT <= 0) {
+          m.eggT = 300 + Math.random() * 300;
+          spawnItem(144, 1, m.pos.x, m.pos.y + 0.6, m.pos.z, (Math.random() - 0.5) * 0.6, 1.4, (Math.random() - 0.5) * 0.6);
+          if (pos.distanceTo(m.pos) < 16) blip(760, 0.09, 'sine', 0.05, 520);   // 原版 entity.chicken.egg pop 声
+        }
+      }
+    } else if (m.type === 'sheep' && m.sheared) {
+      if ((m.woolT || 0) > 0) m.woolT -= dt;
+      else {
+        const gx = Math.floor(m.pos.x), gz = Math.floor(m.pos.z), gy = Math.floor(m.pos.y) - 1;
+        if (get(gx, gy, gz) === 1) { setBlock(gx, gy, gz, 2); m.sheared = false; if (m.torso) m.torso.scale.set(1, 1, 1); }   // 吃草方块→泥土（原版）+ 躯干恢复
+      }
+    }
     if (m.baby) { m.growT = (m.growT || 0) - dt; if (m.growT <= 0) { m.baby = false; const sc = MOB_SCALE[m.type] || 1; if (m.group && m.group.scale && m.group.scale.setScalar) m.group.scale.setScalar(sc); } }
     if (m.flashT <= 0 && m.flashT > -dt * 2) mobTint(m, false);
     if (m.kbT > 0) { m.vel.x *= 0.9; m.vel.z *= 0.9; }          // r175：击退窗口内 AI 不接管速度，冲量按摩擦衰减
@@ -3764,6 +3792,8 @@ function tryShearMob() {
   const n = 1 + Math.floor(Math.random() * 3);
   addItem(30, n);
   shearedCount++;   // 统计：累计剪毛次数（成就「羊毛商人」）
+  mob.sheared = true; mob.woolT = 90 + Math.random() * 150;   // r217：剪毛态 + regrow 计时（原版吃草 regrow；躯干缩比视觉）
+  if (mob.torso) mob.torso.scale.set(0.8, 0.78, 0.82);
   if (!creative && wearTool(held, 1)) { hotbar[slot] = null; updateHotbarDOM(); refreshInvUI(); }
   uiSound.click(); blip(520, 0.09, 'triangle', 0.045, 320);
   return true;
@@ -5662,7 +5692,7 @@ async function saveGame() {
       xp, xpl: xpLevel,   // r216：经验/等级入档
       health, hunger, oxygen,
       items: droppedItems.map(it => [it.id, it.count, it.pos.x, it.pos.y, it.pos.z, it.vel.x, it.vel.y, it.vel.z, it.age]),
-      mobs: mobs.map(m => [m.type, m.pos.x, m.pos.y, m.pos.z, m.hp, m.baby ? 1 : 0, m.growT || 0]),   // r215：幼体标记与成长计时入档
+      mobs: mobs.map(m => [m.type, m.pos.x, m.pos.y, m.pos.z, m.hp, m.baby ? 1 : 0, m.growT || 0, m.eggT ?? -1, m.woolT ?? -1, m.sheared ? 1 : 0]),   // r215：幼体标记与成长计时入档；r217：产蛋/ regrow/剪毛态入档
       furnaces: [...furnaces.entries()].map(([k, f]) => [k, stacksToPairs([f.in])[0], stacksToPairs([f.fuel])[0], stacksToPairs([f.out])[0], f.burn, f.cook]),
       chests: [...chests.entries()].map(([k, arr]) => [k, stacksToPairs(arr)]),
       workbenches: [...workbenches.entries()].map(([k, arr]) => [k, stacksToPairs(arr)]),
@@ -5835,7 +5865,12 @@ function applyPayload(p) {
   }
   if (Array.isArray(p.mobs)) for (const a of p.mobs) {
     const m = spawnMob(a[0], a[1], a[2], a[3]);
-    if (m) { m.hp = a[4] ?? 10; if (a[5]) makeBaby(m), m.growT = a[6] || 600; }   // r215：旧档五元组读回即成年
+    if (m) {
+      m.hp = a[4] ?? 10; if (a[5]) makeBaby(m), m.growT = a[6] || 600;   // r215：旧档五元组读回即成年
+      if (a[7] >= 0) m.eggT = a[7];   // r217：产蛋计时（-1=未设，spawn 默认随机）
+      if (a[8] >= 0) m.woolT = a[8];
+      if (a[9]) { m.sheared = true; if (m.torso) m.torso.scale.set(0.8, 0.78, 0.82); }
+    }
   }
   xp = p.xp || 0; xpLevel = p.xpl || 0; updateXpDOM();   // r216：经验/等级还原（旧档缺省 0）
   // ver 6：熔炉 / 箱子 / 工作台内容与穿戴装备还原
@@ -6798,6 +6833,7 @@ window.__mc = {
   zoomHeldRef: () => zoomHeld, shakeRef: () => ({ shakeT, shakeAmp }),
   tntPrimeRef: primeTnt, primedTntCountRef: () => primedTnt.size, boneMealRef: useBoneMealAt, explodeAtRef: explodeAt,
   xpRef: () => ({ xp, level: xpLevel }), orbsRef: () => xpOrbs, spawnXPOrbRef: spawnXPOrb, posRef: () => pos,   // r216：经验测试钩子 + 玩家当前位置（smoke 用，px/pz 是开局快照）
+  dropsRef: () => droppedItems,   // r217：掉落物实体钩子（鸡蛋验证）
   camRef: () => ({ p: [camera.position.x, camera.position.y, camera.position.z], r: [camera.rotation.x, camera.rotation.y, camera.rotation.order] }),   // r209 DBG：相机位姿（smoke 几何断言用）
 };
 })();

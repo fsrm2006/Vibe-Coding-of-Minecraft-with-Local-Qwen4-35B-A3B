@@ -4235,6 +4235,27 @@ if (process.env.FUZZ === '1') {
     mc.mobsRef().slice().forEach(m => mc.removeMob(m));
     console.log('ASSERT r216：经验球（击杀掉落/接触吸收/等级公式） ✓');
   }
+  // r217 鸡产蛋（物品实体）+ 剪毛羊吃草 regrow 羊毛（草方块→泥土）
+  {
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+    const pcur = mc.posRef();
+    const cx = Math.floor(pcur.x) + 2, cz = Math.floor(pcur.z);
+    mc.hotbarRef().fill(null); mc.mainInvRef().fill(null);
+    const ck = mc.spawnMob('chicken', cx + 0.5, mc.surfaceHeightRef(cx, cz) + 1, cz + 0.5);
+    ck.eggT = 0.01;
+    pump(3);
+    if (mc.dropsRef().filter(o => o.id === 144).length < 1 && !hasItem(144)) throw new Error('r217：鸡未产蛋');
+    const sx = Math.floor(pcur.x) - 2, sz = Math.floor(pcur.z);
+    const sm = mc.spawnMob('sheep', sx + 0.5, mc.surfaceHeightRef(sx, sz) + 1, sz + 0.5);
+    sm.sheared = true; sm.woolT = 0.01;
+    const gy = Math.floor(sm.pos.y) - 1;
+    if (mc.get(sx, gy, sz) !== 1) throw new Error('r217：羊测试位脚下非草方块（gy=' + gy + ' id=' + mc.get(sx, gy, sz) + '）');
+    pump(2);
+    if (sm.sheared) throw new Error('r217：羊未吃草 regrow 羊毛');
+    if (mc.get(sx, gy, sz) !== 2) throw new Error('r217：草方块未被吃成泥土');
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+    console.log('ASSERT r217：鸡产蛋（物品实体）+ 羊吃草 regrow 羊毛（草→泥土） ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

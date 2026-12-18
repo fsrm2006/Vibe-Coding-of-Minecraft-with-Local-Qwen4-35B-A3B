@@ -502,3 +502,9 @@ r216（经验球与等级 HUD：原版 [Experience](https://minecraft.wiki/w/Exp
 - 接线：dropMobLoot 首行掉球；tickFurnaces 烧炼成功给 1 点经验；loop 每帧 updateXPOrbs（started&&!uiPause 同熔炉闸）；resetGame 清球池+经验归零；存档 xp/xpl 入档与还原。
 - 测试钩子：xpRef/orbsRef/spawnXPOrbRef/posRef（posRef：smoke 的 px/pz 是开局快照，后续测试已移动玩家，断言需用玩家当前位置）。
 - 断言：smoke r216 块（击杀掉球/接触吸收/等级公式累积）；自引 bug 修复：掉球断言须在泵帧前（球可能即刻被吸收）、smoke 僵尸位置用 posRef 而非开局快照；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r216。
+
+r217（动物产出原版化：鸡产蛋 / 剪毛羊吃草 regrow / 鸡慢落）
+- 考据（[Chicken wiki](https://minecraft.wiki/w/Chicken)）：成年鸡每 5~10 分钟（6000~12000 ticks，EggLayTime NBT）产一枚蛋（物品实体 + entity.chicken.egg pop 声）；鸡空中扇翅慢落、免疫摔落；剪毛羊通过吃草方块 regrow 羊毛（草方块被吃成泥土）。
+- 实现：鸡蛋物品 id 144（tile 173 奶油椭圆图标；food 2/sat 0.3——原版可投掷 1/8 孵鸡未做，简化为可食）；鸡 eggT 计时（spawn 随机 300~600s）→ spawnItem 实体 + pop 声（16 格内才响）；鸡 vel.y 下限 -2.5（慢落）；剪毛置 sheared+woolT(90~240s)+躯干缩比 0.8（mobModel userData.torso 引用）；woolT 归零后脚下草方块→泥土+躯干恢复（原版吃草语义）。
+- 存档：mobs 元组扩十元（eggT/woolT/sheared），旧档七元组读回默认随机/未剪。
+- 断言：smoke r217 块（鸡产蛋物品实体/羊吃草 regrow 草→泥土）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r217。
