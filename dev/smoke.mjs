@@ -2113,7 +2113,10 @@ async function run() {
   if (!mc.cursorRef()) throw new Error('点「关闭背包」按钮把光标物品丢到了地上');
   elements.invCloseBtn.handlers.click();
   if (mc.invOpenRef()) throw new Error('关闭按钮没关背包');
-  if (!mc.cursorRef()) throw new Error('关背包后光标物品丢失');
+  // r201 原版语义：关背包时光标物品回背包（旧实现「光标跟随」会让物品进 limbo 看不见）
+  if (mc.cursorRef()) throw new Error('r201：关背包后光标物品仍残留');
+  const cnt1 = mc.mainInvRef().concat(mc.hotbarRef()).filter(s => s && s.id === 1).reduce((a, s) => a + s.count, 0);
+  if (cnt1 < 64) throw new Error('r201：关背包后光标物品未回背包：' + cnt1);
   mc.clearCursor();
 
   // 死亡状态下切到创造模式：不应带着死亡遮罩卡住，直接重生（旧实现 dead 不清）
@@ -3868,6 +3871,16 @@ async function run() {
   if (ds2.length !== 2) throw new Error('r200：超满堆不应合并：' + JSON.stringify(ds2.map(d => d.count)));
   for (const d of ds2) mc.removeItemEntity(d);
   console.log('ASSERT r200 drop merge: 近距离同类并堆 + 超满堆不合 ✓');
+}
+// ---- r201：关背包光标物品回背包（不 limbo） ----
+{
+  mc.openInv();
+  mc.setCursorForTest({ id: 3, count: 5 });
+  mc.closeInv();
+  if (mc.cursorRef()) throw new Error('r201：关背包后光标物品仍残留（limbo）');
+  const cnt = mc.mainInvRef().concat(mc.hotbarRef()).filter(s => s && s.id === 3).reduce((a, s) => a + s.count, 0);
+  if (cnt < 5) throw new Error('r201：光标物品未回背包：count=' + cnt);
+  console.log('ASSERT r201 cursor return: 关背包光标物品回背包 ✓');
 }
 
 // ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----

@@ -5513,7 +5513,8 @@ function hideInv(requestLock) {
   invOverlay.style.display = 'none';
   uiSound.close();
   returnGridContents(craft);                        // 背包合成格剩余材料自动回背包
-  // 原版：关背包时光标物品仍跟着鼠标（只有点空白才丢），旧实现直接丢到地上会凭空损失物品
+  // r201 bug 修：关背包时光标物品回背包（放不下才掉地上）——旧实现让物品「留在光标」，UI 一关就进 limbo 看不见也拿不回
+  if (cursor) { if (!addItem(cursor.id, cursor.count)) dropStack(cursor); cursor = null; renderCursor(); }
   Object.keys(keys).forEach(k => keys[k] = false);   // 关闭背包时清空所有按住键
   sprintTapped = false; sneak = false; dragSlots = null;
   if (requestLock) document.getElementById('game').requestPointerLock();
@@ -6192,7 +6193,7 @@ window.__mc = {
   cropSetRef: () => cropSet, setCropTick: v => { cropTick = v; },   // r192：测试钩子（作物集合/生长计时器）
   settingsRef: () => settings,   // r193：测试钩子（设置；粒子池用既有 blockPartsRef）
   resetTap: () => { lastSpacePress = -1e9; lastForwardPress = -1e9; sprintTapped = false; sneak = false; },
-  hotbarRef: () => hotbar, mainInvRef: () => mainInv, craftRef: () => craft, cursorRef: () => cursor,
+  hotbarRef: () => hotbar, mainInvRef: () => mainInv, craftRef: () => craft, cursorRef: () => cursor, setCursorForTest: v => { cursor = v; renderCursor(); },
   slotRef: () => slot, setSlot: (i) => { slot = i; updateHotbarDOM(); },
   clearCursor: () => { cursor = null; renderCursor(); },
   slotRef: () => slot, selectSlot, addItem, giveItem: addItem, takeCraft, clickSlotArr, itemName,
