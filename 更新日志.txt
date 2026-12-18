@@ -409,3 +409,10 @@ MiniCraft（网页版「我的世界」）更新日志
 - 亡灵（僵尸/小白）暴晒燃烧系统：露天+白天 fire=8 持续每秒 -1hp+橙色粒子；水/雨/雪/雷暴立即浇灭（fire=0）；有屋顶不燃；创造模式不触发。删除 r169 旧「白天露天 -3hp/tick」机制避免双重扣血（DBG 时间线定位：旧机制无视天气与 fire 计时）。
 - smoke 新断言 r202：苦力怕爆炸毁地形+掉血 / 蜘蛛白天不追不咬 / 受击 aggro>0 / 僵尸暴晒掉血 / 雨天浇灭不掉血。
 - 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r202。
+
+【r203】性能优化轮 + r202 断言稳固（2026-12-19，用户「继续完善优化性能表现，仔细做优化」）
+
+- A/B 基准（smoke PERF=1 压力段，ms/frame，同机同桩件）：idle 3.402→2.449（-28%）/ 30 生物 3.163→2.430（-23%）/ 80 掉落物 3.524→2.518（-29%）/ 雨+粒子 2.362→2.163（-8%）。
+- 优化点：①粒子池 partPool/partMesh 复用 Mesh+Material（旧实现每粒子 new Mesh+Material，掉落/脚步/溅水/燃烧全走池）；②updateItems 轴数组提升为模块常量 ITEM_AXES + 静止物品快速路径（跳过三轴 AABB 扫描），rest 判定只在物理跑完后更新防振荡；③亡灵暴晒屋顶扫描按生物缓存（m.roofT 0.4s 复查或换列重算，旧实现每亡灵每帧 ~90 次 get()）；④sunElev 在 updateMobs 顶每帧算一次（旧实现每生物各算）；⑤粒子缩放改 scale.set() 兼容全部桩件/真实 THREE。
+- r202 断言稳固（三轮 flake 治理）：测试期间自然天气切换转雨浇灭 fire → 暴晒段前 setWeather('clear')+setWeatherT(9999) 冻结天气；苦力怕爆炸推挤致生物 ≤1 格瞬态悬空 → 生物接地断言改为仅悬浮高于当地地表 >1.2 格才报错；蜘蛛游荡误报 → 改 hp 不减+aggro<=0 断言。4 连跑稳定。
+- 回归：smoke ×2 PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r203。

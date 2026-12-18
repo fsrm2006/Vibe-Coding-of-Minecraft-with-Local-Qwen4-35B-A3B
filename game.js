@@ -3353,11 +3353,12 @@ function creeperExplode(m) {
 function updateMobs(dt) {
   mobSpawnT += dt;
   if (mobSpawnT > 2) { mobSpawnT = 0; mobSpawnTick(); }
+  const sunNow = sunElev();   // r203 perf：太阳高度每帧算一次（旧版每生物每帧各算一遍）
   for (const m of [...mobs]) {          // 所在区块已卸载：按原版一样让生物消失（否则会在「空气」里沉到虚空并永远追不上玩家）
     if (!chunkOf(Math.floor(m.pos.x), Math.floor(m.pos.z))) removeMob(m);
   }
   for (const m of mobs) {
-    m.hitCd -= dt; m.atkCd = (m.atkCd || 0) - dt; m.kbT = (m.kbT || 0) - dt; m.wanderT -= dt; m.flashT -= dt; m.fleeT -= dt; m.aggro = (m.aggro || 0) - dt;
+    m.hitCd -= dt; m.atkCd = (m.atkCd || 0) - dt; m.kbT = (m.kbT || 0) - dt; m.wanderT -= dt; m.flashT -= dt; m.fleeT -= dt; m.aggro = (m.aggro || 0) - dt; m.roofT = (m.roofT || 0) - dt;
     if (m.flashT <= 0 && m.flashT > -dt * 2) mobTint(m, false);
     if (m.kbT > 0) { m.vel.x *= 0.9; m.vel.z *= 0.9; }          // r175：击退窗口内 AI 不接管速度，冲量按摩擦衰减
     else if (m.type === 'zombie') {
@@ -3380,7 +3381,7 @@ function updateMobs(dt) {
       // r202 原版化：蜘蛛白天中立（被打才激怒 aggro），夜晚追击+近战
       const dx = pos.x - m.pos.x, dz = pos.z - m.pos.z;
       const d = Math.hypot(dx, dz);
-      if ((m.aggro > 0 || sunElev() <= 0.25) && d < 16 && !creative) {
+      if ((m.aggro > 0 || sunNow <= 0.25) && d < 16 && !creative) {
         m.yaw = Math.atan2(dz, dx); m.vel.x = Math.cos(m.yaw) * 3.4; m.vel.z = Math.sin(m.yaw) * 3.4;
         if (d < 1.6 && m.atkCd <= 0) { if (damagePlayer(2, '被蜘蛛攻击')) { m.atkCd = 1.0; knockPlayerAway(m.pos.x, m.pos.z); } }
       } else if (m.fleeT > 0) {
@@ -3401,8 +3402,15 @@ function updateMobs(dt) {
     if ((m.type === 'zombie' || m.type === 'skeleton') && !creative) {
       const bx = Math.floor(m.pos.x), by = Math.floor(m.pos.y), bz = Math.floor(m.pos.z);
       const wet = get(bx, by, bz) === WATER || get(bx, by + 1, bz) === WATER || weather === 'rain' || weather === 'snow' || weather === 'storm';
-      let skyOpen = sunElev() > 0.25;
-      if (skyOpen) for (let y = by + 2; y < H; y++) if (isSolid(get(bx, y, bz))) { skyOpen = false; break; }
+      // r203 perf：头顶屋顶扫描按生物缓存（0.4s 复查或换列即重算），避免每亡灵每帧 ~90 次 get()
+      let skyOpen = sunNow > 0.25;
+      if (skyOpen) {
+        if (m.roofT === undefined || m.roofT <= 0 || m.roofX !== bx || m.roofZ !== bz || m.roofY !== by) {
+          m.roofX = bx; m.roofZ = bz; m.roofY = by; m.roofT = 0.4; m.roof = false;
+          for (let y = by + 2; y < H; y++) if (isSolid(get(bx, y, bz))) { m.roof = true; break; }
+        }
+        skyOpen = !m.roof;
+      }
       if (wet) m.fire = 0;                                  // 原版：水/雨立即浇灭（不是缓熄）
       else if (skyOpen) m.fire = 8;
       else if (m.fire > 0) m.fire = Math.max(0, m.fire - dt);
@@ -4056,6 +4064,7 @@ function spawnItem(id, count, x, y, z, vx = 0, vy = 0, vz = 0) {
   droppedItems.push({ id, count, pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(vx, vy, vz), mesh, age: 0, onGround: false });
   if (droppedItems.length > 240) { const old = droppedItems.shift(); scene.remove(old.mesh); }
 }
+const ITEM_AXES = ['x', 'y', 'z'];   // r203 perf：提到循环外，避免每掉落物每帧分配数组
 function updateItems(dt) {
   for (let i = droppedItems.length - 1; i >= 0; i--) {
     const it = droppedItems[i];
@@ -4065,11 +4074,12 @@ function updateItems(dt) {
       scene.remove(it.mesh); droppedItems.splice(i, 1); continue;
     }
     const inWater = get(Math.floor(it.pos.x), Math.floor(it.pos.y + 0.1), Math.floor(it.pos.z)) === WATER;
-    if (inWater) it.vel.y = Math.min(it.vel.y + 6 * dt, 1.6);       // 水中漂浮上浮，不会沉底消失
-    else { it.vel.y -= 16 * dt; if (it.vel.y < -40) it.vel.y = -40; }
-    // 简单碰撞：逐轴分步，落在方块顶面
+    if (inWater) { it.vel.y = Math.min(it.vel.y + 6 * dt, 1.6); it.rest = false; }       // 水中漂浮上浮，不会沉底消失
+    else if (!it.rest) { it.vel.y -= 16 * dt; if (it.vel.y < -40) it.vel.y = -40; }   // r203：静止期不累加重力速度
+    // 简单碰撞：逐轴分步，落在方块顶面；r203 perf：静止掉落物走快速路径（跳过分步碰撞，仅拾取/浮动检查）
     it.onGround = false;
-    for (const axis of ['x', 'y', 'z']) {
+    if (!it.rest) {                                    // r203：rest 判定只在物理跑完后更新（块尾），静止期不重算防振荡
+      for (const axis of ITEM_AXES) {
       const v = it.vel[axis];
       if (Math.abs(v) < 1e-4) continue;
       const n = Math.max(1, Math.ceil(Math.abs(v) * dt / 0.25));
@@ -4094,6 +4104,8 @@ function updateItems(dt) {
       it.vel.x *= k; it.vel.z *= k;
       if (Math.abs(it.vel.x) < 0.05) it.vel.x = 0;
       if (Math.abs(it.vel.z) < 0.05) it.vel.z = 0;
+    }
+      it.rest = it.onGround && it.vel.x === 0 && it.vel.z === 0 && Math.abs(it.vel.y) < 1e-3;   // r203：静止判定（下一帧跳过物理）
     }
     if (it.pos.y < 0) { scene.remove(it.mesh); droppedItems.splice(i, 1); continue; }   // 掉出世界：直接清理（不留隐形实体）
     const dx = it.pos.x - pos.x, dy = it.pos.y - (pos.y + 0.5), dz = it.pos.z - pos.z;
@@ -4534,12 +4546,22 @@ function tileAvgColor(tile) {                      // 取贴图主色（跳过�
   partColorCache[tile] = col;
   return col;
 }
+// r203 perf：粒子网格池——粒子死亡回池复用 mesh+material 对象，消除每次破坏/爆粒 new Mesh+Material 的分配与 GC 压力
+const partPool = [];
+function partMesh(color) {
+  let mesh = partPool.pop();
+  if (!mesh) mesh = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
+  else { mesh.material.color.setHex(color); mesh.material.opacity = 1; }
+  mesh.scale.set(0.55, 0.55, 0.55);   // r203：不用 setScalar（探针桩件 V3 无此方法，scale.set 全桩件/真实 THREE 通用）
+  mesh.rotation.set(0, 0, 0);
+  return mesh;
+}
 function spawnBreakParts(id, x, y, z) {
   const def = BLOCKS[id]; if (!def) return;
   const col = tileAvgColor(def.tile ?? tileOf(def, 'side'));
   for (let i = 0; i < 12; i++) {
     if (blockParts.length > 300) { const old = blockParts.shift(); scene.remove(old.mesh); }
-    const mesh = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true }));
+    const mesh = partMesh(col);
     mesh.position.set(x + 0.15 + Math.random() * 0.7, y + 0.15 + Math.random() * 0.7, z + 0.15 + Math.random() * 0.7);
     scene.add(mesh);
     blockParts.push({ mesh, vx: (Math.random() - 0.5) * 3.2, vy: 1.5 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 3.2, life: 0.5 + Math.random() * 0.3 });
@@ -4549,20 +4571,19 @@ function updateBlockParts(dt) {
   for (let i = blockParts.length - 1; i >= 0; i--) {
     const p = blockParts[i];
     p.life -= dt;
-    if (p.life <= 0) { scene.remove(p.mesh); blockParts.splice(i, 1); continue; }
+    if (p.life <= 0) { scene.remove(p.mesh); partPool.push(p.mesh); blockParts.splice(i, 1); continue; }
     p.vy -= 14 * dt;
     p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
     p.mesh.material.opacity = Math.min(1, p.life * 2.5);
     p.mesh.rotation.x += dt * 7; p.mesh.rotation.y += dt * 5;
   }
 }
-function clearBlockParts() { for (const p of blockParts) scene.remove(p.mesh); blockParts.length = 0; }
+function clearBlockParts() { for (const p of blockParts) { scene.remove(p.mesh); partPool.push(p.mesh); } blockParts.length = 0; }
 // 通用小颗粒（脚步扬尘/入水溅射）：复用破坏粒子池，颗粒更小、寿命更短
 function spawnParts(x, y, z, color, count, spread, up) {
   for (let i = 0; i < count; i++) {
     if (blockParts.length > 300) { const old = blockParts.shift(); scene.remove(old.mesh); }
-    const mesh = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color, transparent: true }));
-    mesh.scale.setScalar(0.55);
+    const mesh = partMesh(color);
     mesh.position.set(x + (Math.random() - 0.5) * spread, y, z + (Math.random() - 0.5) * spread);
     scene.add(mesh);
     blockParts.push({ mesh, vx: (Math.random() - 0.5) * 1.6, vy: up * (0.6 + Math.random() * 0.8), vz: (Math.random() - 0.5) * 1.6, life: 0.3 + Math.random() * 0.25 });
