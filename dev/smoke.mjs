@@ -4060,6 +4060,14 @@ if (process.env.FUZZ === '1') {
     mc.tntPrimeRef(tx, ty, tz);
     for (let i = 0; i < 900 && (mc.primedTntCountRef() > 0 || mc.get(tx + 1, ty, tz) === 69); i++) pump(1);
     if (mc.get(tx + 1, ty, tz) === 69) throw new Error('r207：连锁爆炸未引爆相邻 TNT');
+    // 液体豁免：水/岩浆格不被爆炸消除（原版水下 TNT 不炸出海窟）
+    const wx2 = tx + 2, wz2 = tz;
+    const wy2 = mc.surfaceHeightRef(wx2, wz2);
+    mc.setBlock(wx2, wy2, wz2, 11, 0); mc.setBlock(tx, wy2, tz - 2, 50, 0);
+    mc.tntPrimeRef(tx, wy2, tz - 1);
+    for (let i = 0; i < 500 && mc.primedTntCountRef() > 0; i++) pump(1);
+    if (mc.get(wx2, wy2, wz2) !== 11) throw new Error('r207：水被爆炸炸掉（id=' + mc.get(wx2, wy2, wz2) + '）');
+    if (mc.get(tx, wy2, tz - 2) !== 50) throw new Error('r207：岩浆被爆炸炸掉（id=' + mc.get(tx, wy2, tz - 2) + '）');
     // 骨粉：作物催熟
     const bx3 = Math.floor(px) + 3, bz3 = Math.floor(pz) - 4;
     const by3 = mc.surfaceHeightRef(bx3, bz3);

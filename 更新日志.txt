@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r207）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r208）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -441,3 +441,11 @@ r207（TNT 与骨粉：原版考据第二批，爆炸/催熟入原版）
 - 接线：loop 每帧 updatePrimedTnt（暂停即停同熔炉）；resetGame 清引信表；导出 tntPrimeRef/primedTntCountRef/boneMealRef/explodeAtRef 供测试。
 - 自引 bug 修复：爆心格 id=69 不再二次 prime（避免无限自引）；stub 环境 geometry/material 无 dispose 守卫（disposeTntMesh）。
 - 断言：smoke r207 块（TNT 写入/引信引爆/自格炸毁/连锁引爆/骨粉催熟/草地撒植被）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r207。
+
+r208（Bug 猎：TNT/骨粉轮审查修复五项）
+- bug①液体豁免：explodeAt 不再把水(11)/岩浆(50)当方块炸掉（原版爆炸不消除液体，水下 TNT 不炸出海窟）；smoke r207 块加液体豁免断言（水/岩浆格爆炸后仍在）。
+- bug②容器/多格方块爆炸语义：新增 spillContainer（熔炉 32/箱子 33/工作台 31 内容散落一地+删 Map，防孤儿残留与原地重建幽灵复活）；门 26（meta&32 垂直半）/床 37（meta&7 水平半）整体炸毁同挖掘语义。
+- bug③创意免击退：TNT 伤害改 damagePlayer 生效才 knockPlayerAway（同僵尸/苦力怕模式）。
+- bug④爆炸音效：uiSound.explode = 低频轰鸣 burst(0.5,700,40,0.3) + 下坠音 blip(90,0.4)（原版 TNT 有专属轰鸣）。
+- 打火石原版化：耐久 64（原版），点燃 TNT 消耗 1，磨损坏清槽（旧版不消耗且注释过期）。
+- 回归：smoke PASS（fps 62，r207 断言含液体豁免）+ probe ALL EDGE OK + probe-ui OK；构建号 r208。

@@ -897,7 +897,7 @@ const ITEMS = {
   120: { name: '种子', tile: 110 }, 121: { name: '小红花', tile: 106 }, 122: { name: '小黄花', tile: 107 },   // 杂草掉落 / 小花掉落：目前只作收藏
   123: { name: '燧石', tile: 115 },                                   // 砂砾 15% 掉落（原版式）
   124: { name: '金苹果', tile: 116, food: 4, sat: 9.6, golden: true }, // 吃下：+4 生命 +4 吸收黄心（先扣黄心）
-  125: { name: '打火石', tile: 117, tool: { kind: 'steel', tier: 0 } }, // 铁锭+燧石合成；点燃用途待后续版本
+  125: { name: '打火石', tile: 117, tool: { kind: 'steel', tier: 0, dur: 64 } }, // 铁锭+燧石合成；r208：右键点燃 TNT 消耗耐久 1（原版 64 耐久）
   126: { name: '剪刀', tile: 118, tool: { kind: 'shears', tier: 0, dur: 238 } }, // 右键羊剪羊毛
   127: { name: '指南针', tile: 152 },   // 指向出生点/床（r169）
   128: { name: '地图', tile: 153 },     // 打开探索小地图（r169）
@@ -1711,6 +1711,7 @@ const uiSound = {
   drop: () => blip(430, 0.08, 'triangle', 0.05, 300),
   mob: () => blip(140, 0.3, 'sawtooth', 0.05, 90),
   place: () => blip(520, 0.09, 'triangle', 0.05, 380),   // r190 bugfix：锄头右键/桶交互引用了未定义的 uiSound.place → TypeError；补上（方块放置音走 playPlace）
+  explode: () => { burst(0.5, 700, 40, 0.3); blip(90, 0.4, 'sawtooth', 0.12, 40); },   // r208 bug④：TNT 爆炸低频轰鸣+下坠音
 };
 
 // ---------- 面与区块网格（逐面亮度 + 顶点 AO） ----------
@@ -3449,25 +3450,39 @@ function updatePrimedTnt(dt) {
     }
   }
 }
+function spillContainer(id, x, y, z) {   // r208 bug②：容器被毁时内容散落一地并删记录（挖掘/爆炸共用语义；防孤儿 Map 与原地重建幽灵复活）
+  const key = cellKey(x, y, z);
+  const drop = st => { if (st) spawnItem(st.id, st.count, x + 0.5, y + 0.6, z + 0.5, (Math.random() - 0.5) * 1.4, 1.2, (Math.random() - 0.5) * 1.4); };
+  if (id === 32) { const f = furnaces.get(key); if (f) { drop(f.in); drop(f.fuel); drop(f.out); furnaces.delete(key); } }
+  else if (id === 33) { const c = chests.get(key); if (c) { for (const st of c) drop(st); chests.delete(key); } }
+  else if (id === 31) { const g = workbenches.get(key); if (g) { for (const st of g) drop(st); workbenches.delete(key); } }
+}
 function explodeAt(ex, ey, ez, power) {
   const R = power + 0.6;
   for (let x = Math.floor(ex - R); x <= Math.floor(ex + R); x++)
     for (let y = Math.floor(ey - R); y <= Math.floor(ey + R); y++)
       for (let z = Math.floor(ez - R); z <= Math.floor(ez + R); z++) {
         const id = get(x, y, z);
-        if (id === 0 || id === 12) continue;   // 空气/基岩豁免
+        if (id === 0 || id === 12 || id === WATER || id === 50) continue;   // 空气/基岩/液体豁免（原版：爆炸不消除水与岩浆，水下 TNT 不炸出海窟）
         const d = Math.hypot(x + 0.5 - ex, y + 0.5 - ey, z + 0.5 - ez);
         if (d > R) continue;
         const self = (x === Math.floor(ex) && y === Math.floor(ey) && z === Math.floor(ez));
         if (id === 69 && !self) { primeTnt(x, y, z, 0.4 + Math.random() * 1.2); continue; }   // 连锁：波及的 TNT 延迟进引信（爆心自己除外，避免无限自引）
         if (self || Math.random() < 0.8 - (d / R) * 0.5) {   // 爆心必炸；exposure 式越远越可能保留
+          if (id === 26) { const up = getMeta(x, y, z) & 32; const py = y + (up ? -1 : 1); if (get(x, py, z) === 26) setBlock(x, py, z, 0); }   // r208 bug②：门整体炸毁（同挖掘语义）
+          else if (id === 37) {   // r208 bug②：床整体炸毁（同挖掘语义）
+            const rot = getMeta(x, y, z) & 7; const hx = rot === 1 ? 1 : rot === 3 ? -1 : 0, hz = rot === 2 ? 1 : rot === 0 ? -1 : 0;
+            for (const s of [-1, 1]) { const qx = x + hx * s, qz = z + hz * s; if (get(qx, y, qz) === 37) setBlock(qx, y, qz, 0); }
+          }
+          if (id === 31 || id === 32 || id === 33) spillContainer(id, x, y, z);   // r208 bug②：容器内物品散落（同挖掘语义），避免孤儿 Map 残留/幽灵复活
           setBlock(x, y, z, 0);
           if (Math.random() < 0.3) spawnItem(id, 1, x + 0.5, y + 0.5, z + 0.5);
         }
       }
   touch(Math.floor(ex), Math.floor(ey), Math.floor(ez), Math.ceil(R) + 2);
   const pd = Math.hypot(pos.x - ex, pos.y - ey, pos.z - ez);
-  if (pd < R + 2) { damagePlayer(Math.max(1, Math.ceil(power * 2 * (1 - pd / (R + 2)))), '被 TNT 炸死'); knockPlayerAway(ex, ez); }
+  if (pd < R + 2) { if (damagePlayer(Math.max(1, Math.ceil(power * 2 * (1 - pd / (R + 2)))), '被 TNT 炸死')) knockPlayerAway(ex, ez); }   // r208 bug③：创意模式免击退（damagePlayer 返回 false）
+  uiSound.explode();   // r208 bug④：爆炸音效（原版 TNT 有专属轰鸣）
   for (const om of [...mobs]) {
     const od = om.pos.distanceTo({ x: ex, y: ey, z: ez });
     if (od < R + 1.5) { om.hp -= Math.ceil(power * 1.5 * (1 - od / (R + 1.5))); if (om.hp <= 0) startMobDeath(om); }
@@ -5723,7 +5738,12 @@ gameEl.addEventListener('mousedown', e => {
       }
     }
     // r207：打火石右键 TNT 点燃（原版：打火石点燃、不消耗耐久）；骨粉右键作物/草加速生长
-    if (hit && held && held.id === 125 && hit.id === 69) { primeTnt(hit.x, hit.y, hit.z); uiSound.place(); return; }
+    if (hit && held && held.id === 125 && hit.id === 69) {   // r208：点燃消耗耐久 1，磨损坏则清槽（原版耐久 64）
+      primeTnt(hit.x, hit.y, hit.z);
+      const hs2 = hotbar[slot];
+      if (hs2 && maxDur(hs2.id) && wearTool(hs2, 1)) { hotbar[slot] = null; updateHotbarDOM(); if (invOpenFlag) renderInv(); }
+      uiSound.click(); return;
+    }
     if (hit && held && held.id === 143 && useBoneMealAt(hit.x, hit.y, hit.z)) {
       hotbar[slot].count -= 1; if (hotbar[slot].count <= 0) hotbar[slot] = null;
       uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv();
