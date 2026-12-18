@@ -3349,7 +3349,7 @@ async function run() {
     const Bpx = px, Bpz = pz, Bph = ph;
     // 耐久数值与磨损/碎裂
     if (mc.maxDur(200) !== mc.TOOL_DUR[0] || mc.maxDur(203) !== mc.TOOL_DUR[3] || mc.maxDur(233) !== mc.TOOL_DUR[3]) throw new Error('B: maxDur 档位映射不对');
-    if (mc.maxDur(125) !== 0) throw new Error('B: 打火石应无耐久（0=无限）');
+    if (mc.maxDur(125) !== 64) throw new Error('B: 打火石耐久应为 64（r208 原版化）：' + mc.maxDur(125));   // r209 同步：旧断言期望 0=无限，与 r208 耐久 64 冲突
     const wst = { id: 200, count: 1 };
     mc.wearTool(wst, 1);
     if (wst.dur !== mc.TOOL_DUR[0] - 1) throw new Error('B: wearTool 应把缺省耐久视为满并 -1：' + wst.dur);
@@ -3798,8 +3798,17 @@ async function run() {
 
 // ---- r192：农业链——锄头耕地 → 种子播种 → 生长两阶段 → 收割掉麦粒 → 踩踏碎 ----
 {
-  const ax = px - 60, az = pz - 60;
-  const y0 = mc.surfaceHeightRef(ax, az);
+  let ax = px - 60, az = pz - 60;
+  let y0 = mc.surfaceHeightRef(ax, az);
+  // r209 水反应调度修复：旧测试点可能贴湖缘——r209 起 setBlock 钩子会即时调度邻水流入，
+  // 清出的空气列 1 帧内被湖缘回灌，耕地断言上方出现水而失败。扫到干地为止。
+  for (let tryW = 0; tryW < 6; tryW++) {
+    let wet = false;
+    for (let dx = -8; dx <= 8 && !wet; dx++) for (let dz = -8; dz <= 10 && !wet; dz++) for (let dy = 0; dy <= 3 && !wet; dy++)
+      if (mc.get(ax + dx, y0 + dy, az + dz) === 11) wet = true;
+    if (!wet) break;
+    az += 17; y0 = mc.surfaceHeightRef(ax, az);
+  }
   mc.pos.set(ax + 0.5, y0 + 1, az + 2.5); mc.vel.set(0, 0, 0); pump(1);
   for (let dx = -2; dx <= 2; dx++) for (let dz = 0; dz <= 4; dz++) {
     mc.setBlock(ax + dx, y0, az + dz, 2, 0);
@@ -4083,6 +4092,50 @@ if (process.env.FUZZ === '1') {
     const top3 = mc.get(gx3, gy3 + 1, gz3);
     if (top3 !== 38 && top3 !== 39 && top3 !== 40) throw new Error('r207：骨粉后草方块未长出植被：' + top3);
     console.log('ASSERT r207: TNT 引信爆炸 + 连锁爆炸 + 骨粉催熟/草地撒植被 ✓');
+  }
+
+  // ---- r209：流动水原版规则（水平 7 格衰减 / 下落重置 / 天然水体响应挖掘灌入） ----
+  {
+    // ① 水平流距 7 格：平地石床上放水源，第 7 格有水（meta 1）、第 8 格无水
+    const wx = Math.floor(px) + 12, wz = Math.floor(pz) + 12;
+    const wy = mc.surfaceHeightRef(wx, wz) + 1;
+    for (let i = -1; i <= 9; i++) mc.setBlock(wx + i, wy - 1, wz, 1, 0);          // 石床
+    for (let i = -1; i <= 9; i++) { mc.setBlock(wx + i, wy, wz, 0, 0); mc.setBlock(wx + i, wy + 1, wz, 0, 0); }
+    mc.setBlock(wx, wy, wz, mc.WATER, 0);                                          // 水源
+    for (let i = 0; i < 400 && mc.get(wx + 7, wy, wz) !== mc.WATER; i++) pump(1);
+    if (mc.get(wx + 7, wy, wz) !== mc.WATER) throw new Error('r209①：水平流距不足 7 格：' + mc.get(wx + 7, wy, wz));
+    if (mc.getMeta(wx + 7, wy, wz) !== 1) throw new Error('r209①：第 7 格等级应为 1：' + mc.getMeta(wx + 7, wy, wz));
+    for (let i = 0; i < 200; i++) pump(1);
+    if (mc.get(wx + 8, wy, wz) === mc.WATER) throw new Error('r209①：水越过了 7 格流距上限');
+    // ② 下落重置：悬空水柱落底后 meta=7，且底格继续水平铺 7 格
+    const fx = Math.floor(px) - 12, fz = Math.floor(pz) + 12;
+    const fy = mc.surfaceHeightRef(fx, fz) + 1;
+    for (let y = fy; y <= fy + 6; y++) mc.setBlock(fx, y, fz, 0, 0);
+    mc.setBlock(fx, fy + 6, fz, mc.WATER, 0);                                       // 悬空水源
+    for (let i = 0; i < 400 && mc.get(fx, fy, fz) !== mc.WATER; i++) pump(1);
+    if (mc.getMeta(fx, fy, fz) !== 7) throw new Error('r209②：落底水柱等级应为 7（下落不衰减）：' + mc.getMeta(fx, fy, fz));
+    for (let i = 0; i < 400 && mc.get(fx + 7, fy, fz) !== mc.WATER; i++) pump(1);
+    if (mc.get(fx + 7, fy, fz) !== mc.WATER) throw new Error('r209②：落底后未重新水平铺 7 格');
+    // ③ 水体响应邻格更新：挖开岸格（天然湖缘优先；找不到则合成岸——原版湖缘稀少，测试不能赌运气）
+    let dug = null;
+    outer:
+    for (let dx = -40; dx <= 40; dx++) for (let dz = -40; dz <= 40; dz++) {
+      const lx = Math.floor(px) + dx, lz = Math.floor(pz) + dz;
+      if (mc.get(lx, mc.WATER_LEVEL - 2, lz) === mc.WATER && mc.get(lx + 1, mc.WATER_LEVEL - 2, lz) !== mc.WATER && mc.get(lx + 1, mc.WATER_LEVEL - 2, lz) !== mc.AIR) { dug = [lx, mc.WATER_LEVEL - 2, lz]; break outer; }
+    }
+    if (!dug) {   // 合成岸：石墙夹水源，墙格=待挖岸格
+      const sx = Math.floor(px), sz = Math.floor(pz) + 20;
+      const sy = mc.surfaceHeightRef(sx, sz) + 1;
+      for (let i = -1; i <= 1; i++) { mc.setBlock(sx + i, sy, sz, 1, 0); mc.setBlock(sx + i, sy + 1, sz, 0, 0); mc.setBlock(sx + i, sy + 2, sz, 0, 0); }
+      mc.setBlock(sx, sy, sz, mc.WATER, 0);            // 水源格
+      mc.setBlock(sx + 1, sy, sz, 1, 0);               // 岸墙格（实心非水）
+      mc.setBlock(sx + 1, sy + 1, sz, 0, 0); mc.setBlock(sx + 1, sy + 2, sz, 0, 0);
+      dug = [sx, sy, sz];
+    }
+    mc.setBlock(dug[0] + 1, dug[1], dug[2], 0, 0);                     // 挖开岸格
+    for (let i = 0; i < 600 && mc.get(dug[0] + 1, dug[1], dug[2]) !== mc.WATER; i++) pump(1);
+    if (mc.get(dug[0] + 1, dug[1], dug[2]) !== mc.WATER) throw new Error('r209③：挖开岸格后水未灌入（水体未响应邻格更新）');
+    console.log('ASSERT r209: 流动水 水平7格衰减 + 下落重置 + 湖岸挖掘灌入 ✓');
   }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----

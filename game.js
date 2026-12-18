@@ -5214,6 +5214,12 @@ function setBlock(x, y, z, v, m = 0) {
   touch(x, y, z, LIGHT_SRC[v] || LIGHT_SRC[prev] || (v === 32 || prev === 32) ? 17 : 9);
   // r189 流动水：水格变化（新增/移除）触发自身与六邻进入活跃队列（原版「邻格更新」驱动）
   if (v === WATER || prev === WATER) { waterTouched.add(wkey(x, y, z)); scheduleWaterAround(x, y, z); }
+  else {   // r209：天然水体响应性——邻格被挖/被放时把相邻水格拉进模拟（原版「邻格更新」驱动水源灌入：挖开湖岸水会流进来）
+    for (const d of WATER_DIR6) {
+      const nx = x + d[0], ny = y + d[1], nz = z + d[2];
+      if (get(nx, ny, nz) === WATER) { waterTouched.add(wkey(nx, ny, nz)); scheduleWaterAround(nx, ny, nz); }
+    }
+  }
 }
 function touch(x, y, z, R = 17) {
   relightArea(x, y, z, R);                      // 光照变化会传到相邻区块（光源 14 级衰减）
@@ -5249,6 +5255,7 @@ function scheduleWaterAround(x, y, z) {
   scheduleWater(x, y, z + 1); scheduleWater(x, y, z - 1);
 }
 const WATER_DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const WATER_DIR6 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];   // r209：邻格更新六向
 // 水体批量变化走轻量写：不逐格同步 relight（relightBox 是全列扫描，爆发期逐格跑必顿卡——性能红线），
 // 改为把受影响区块记入脏集，每帧最多处理 1 个区块的重照；网格脏集并入 pendingMesh（本身逐帧限流）。
 const waterDirtyChunks = new Set();
@@ -6575,5 +6582,6 @@ window.__mc = {
   absorbRef: () => absorb, setAbsorb: v => { absorb = v; renderBars(); },
   zoomHeldRef: () => zoomHeld, shakeRef: () => ({ shakeT, shakeAmp }),
   tntPrimeRef: primeTnt, primedTntCountRef: () => primedTnt.size, boneMealRef: useBoneMealAt, explodeAtRef: explodeAt,
+  camRef: () => ({ p: [camera.position.x, camera.position.y, camera.position.z], r: [camera.rotation.x, camera.rotation.y, camera.rotation.order] }),   // r209 DBG：相机位姿（smoke 几何断言用）
 };
 })();
