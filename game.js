@@ -444,6 +444,20 @@ function makeTile(kind) {
       g.fillStyle = '#9a7242'; g.fillRect(4, 2, 8, 2); g.fillRect(4, 7, 8, 2); g.fillRect(4, 12, 8, 2);
       g.fillStyle = '#5a3d22'; g.fillRect(4, 3, 8, 1); g.fillRect(4, 8, 8, 1); g.fillRect(4, 13, 8, 1);
       break;
+    case 171: // TNT（r207）：红身 + 白带黑「TNT」字（原版侧面纹理）
+      g.fillStyle = '#9e2b25'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#b8352c'; g.fillRect(0, 0, 16, 3); g.fillRect(0, 13, 16, 3);
+      g.fillStyle = '#e8e4dc'; g.fillRect(0, 6, 16, 5);
+      g.fillStyle = '#1c1c1c';
+      g.fillRect(2, 7, 3, 1); g.fillRect(3, 8, 1, 2);                       // T
+      g.fillRect(6, 7, 1, 3); g.fillRect(7, 8, 1, 1); g.fillRect(8, 7, 1, 3); // N
+      g.fillRect(11, 7, 3, 1); g.fillRect(12, 8, 1, 2);                     // T
+      break;
+    case 172: // 骨粉（r207）：透明底 + 白色粉末堆（原版图标风格）
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#f2f0e6'; g.fillRect(4, 9, 8, 3); g.fillRect(6, 7, 4, 2);
+      g.fillStyle = '#d8d4c4'; g.fillRect(4, 11, 8, 1); g.fillRect(5, 6, 2, 1); g.fillRect(10, 8, 2, 1);
+      break;
     case 135: // 芦苇（r174）：实心绿色茎柱 + 纵向纹理 + 节，满格高、堆叠相连不浮空
       g.clearRect(0, 0, 16, 16);
       g.fillStyle = '#3f8f4a'; g.fillRect(4, 0, 8, 16);
@@ -864,6 +878,7 @@ const BLOCKS = [
   { name: '紫色羊毛', tile: 146 }, { name: '蓝色羊毛', tile: 147 }, { name: '棕色羊毛', tile: 148 },
   { name: '绿色羊毛', tile: 149 }, { name: '红色羊毛', tile: 150 }, { name: '黑色羊毛', tile: 151 },
   { name: '梯子', tile: 170, shape: 'ladder' },   // id 68（r188）：贴墙攀爬、无碰撞体积；cutout 单面片走 plants 组
+  { name: 'TNT', tile: 171 },   // id 69（r207）：打火石右键点燃 4 秒引信白闪爆炸；爆炸波及邻近 TNT 延迟引信连锁
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -900,6 +915,8 @@ const ITEMS = {
   140: { name: '黄染料', tile: 167 },
   141: { name: '绿染料', tile: 168 },
   142: { name: '蓝染料', tile: 169 },
+  69: { name: 'TNT', tile: 171 },   // r207：TNT（方块 id 69 物品同号；打火石右键点燃）
+  143: { name: '骨粉', tile: 172 },   // r207：骨粉（骨头合成；右键作物/草方块催熟/撒植被）
   // 工具：kind 用途、tier 1木 2石 3铁 4钻（速度 2/4/6/8）；剑 damage 4/5/6/7
   200: { name: '木镐', tile: 61, tool: { kind: 'pick', tier: 1 } },
   201: { name: '石镐', tile: 62, tool: { kind: 'pick', tier: 2 } },
@@ -3408,6 +3425,73 @@ function creeperExplode(m) {
   spawnParts(m.pos.x, m.pos.y + 0.5, m.pos.z, 0xffa030, 14, 1.6, 4.0);   // 火
   removeMob(m);
 }
+// r207 TNT：引信列表 + 通用爆炸 explodeAt（TNT/连锁共用；原版：打火石右键点燃、4 秒引信白闪、爆炸波及连锁）
+const primedTnt = new Map();
+function primeTnt(x, y, z, fuse = 4.0) {
+  const k = x + ',' + y + ',' + z;
+  if (primedTnt.has(k)) return;
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.02, 1.02, 1.02),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+  scene.add(mesh);
+  primedTnt.set(k, { x, y, z, t: fuse, mesh });
+}
+function disposeTntMesh(mesh) { scene.remove(mesh); if (mesh.geometry && mesh.geometry.dispose) mesh.geometry.dispose(); if (mesh.material && mesh.material.dispose) mesh.material.dispose(); }   // stub 环境 geometry/material 无 dispose（smoke）
+function clearPrimedTnt() { for (const p of primedTnt.values()) disposeTntMesh(p.mesh); primedTnt.clear(); }
+function updatePrimedTnt(dt) {
+  if (!primedTnt.size) return;
+  for (const [k, p] of [...primedTnt]) {
+    p.t -= dt;
+    p.mesh.material.opacity = Math.floor(p.t * 6) % 2 === 0 ? 0.55 : 0.05;   // 引信白闪明暗（原版闪烁节奏）
+    if (p.t <= 0) {
+      primedTnt.delete(k); disposeTntMesh(p.mesh);
+      explodeAt(p.x + 0.5, p.y + 0.5, p.z + 0.5, 4);
+    }
+  }
+}
+function explodeAt(ex, ey, ez, power) {
+  const R = power + 0.6;
+  for (let x = Math.floor(ex - R); x <= Math.floor(ex + R); x++)
+    for (let y = Math.floor(ey - R); y <= Math.floor(ey + R); y++)
+      for (let z = Math.floor(ez - R); z <= Math.floor(ez + R); z++) {
+        const id = get(x, y, z);
+        if (id === 0 || id === 12) continue;   // 空气/基岩豁免
+        const d = Math.hypot(x + 0.5 - ex, y + 0.5 - ey, z + 0.5 - ez);
+        if (d > R) continue;
+        const self = (x === Math.floor(ex) && y === Math.floor(ey) && z === Math.floor(ez));
+        if (id === 69 && !self) { primeTnt(x, y, z, 0.4 + Math.random() * 1.2); continue; }   // 连锁：波及的 TNT 延迟进引信（爆心自己除外，避免无限自引）
+        if (self || Math.random() < 0.8 - (d / R) * 0.5) {   // 爆心必炸；exposure 式越远越可能保留
+          setBlock(x, y, z, 0);
+          if (Math.random() < 0.3) spawnItem(id, 1, x + 0.5, y + 0.5, z + 0.5);
+        }
+      }
+  touch(Math.floor(ex), Math.floor(ey), Math.floor(ez), Math.ceil(R) + 2);
+  const pd = Math.hypot(pos.x - ex, pos.y - ey, pos.z - ez);
+  if (pd < R + 2) { damagePlayer(Math.max(1, Math.ceil(power * 2 * (1 - pd / (R + 2)))), '被 TNT 炸死'); knockPlayerAway(ex, ez); }
+  for (const om of [...mobs]) {
+    const od = om.pos.distanceTo({ x: ex, y: ey, z: ez });
+    if (od < R + 1.5) { om.hp -= Math.ceil(power * 1.5 * (1 - od / (R + 1.5))); if (om.hp <= 0) startMobDeath(om); }
+  }
+  spawnParts(ex, ey, ez, 0xdddddd, 40, 3.2, 4.5);   // 烟
+  spawnParts(ex, ey, ez, 0xffa030, 22, 2.2, 5.0);   // 火
+  shakeT = Math.max(shakeT, 0.5);
+}
+function useBoneMealAt(x, y, z) {
+  const id = get(x, y, z);
+  if (id === 46 && get(x, y + 1, z) === AIR) {   // 作物催熟（原版 2~5 阶段；本项目作物两阶段 → 直接成熟）
+    setBlock(x, y, z, 47, 0); touch(x, y, z, 2);
+    spawnParts(x + 0.5, y + 0.8, z + 0.5, 0x7ec850, 10, 0.9, 2.0);
+    return true;
+  }
+  if (id === 1 && get(x, y + 1, z) === AIR) {   // 草方块：撒杂草/小花（原版骨粉草地行为）
+    const r = Math.random();
+    setBlock(x, y + 1, z, r < 0.7 ? 38 : (r < 0.85 ? 39 : 40), 0);
+    touch(x, y + 1, z, 2);
+    spawnParts(x + 0.5, y + 1.2, z + 0.5, 0x7ec850, 10, 0.9, 2.0);
+    return true;
+  }
+  return false;
+}
 
 function updateMobs(dt) {
   mobSpawnT += dt;
@@ -3734,6 +3818,8 @@ const RECIPES = [
   { p: [[6, 6, 6], [6, null, 6], [6, 6, null]], out: { id: 33, count: 1 } },   // 箱子：8 木板围一圈（缺角图案）
   { p: [[6, 6], [6, 6], [6, 6]], out: { id: 26, count: 2 } },                  // 门：6 木板 2×3 → 2 扇（原版）
   { p: [[30, 30, 30], [6, 6, 6]], out: { id: 37, count: 1 } },                 // 床：上排 3 羊毛 + 下排 3 木板 → 1 张床（原版，需工作台）
+  { p: [[133]], out: { id: 143, count: 3 } },                                  // 骨粉：1 骨头 → 3 骨粉（原版）
+  { p: [[134, 5, 134], [5, 134, 5], [134, 5, 134]], out: { id: 69, count: 1 } }, // TNT：四边中=沙×4、四角+中心=火药×5（原版 3×3）
   { p: [[104, 0, 104], [104, 0, 104], [104, 104, 104]], out: { id: 68, count: 3 } },   // 梯子（r188）：7 木棍 → 3 梯（原版配方，需工作台）
   // 新内容配方：剪刀（原版对角摆法 + 横排简化）、打火石、金苹果（工作台）、雪块→雪层
   { p: [[null, 108], [108, null]], out: { id: 126, count: 1 } },               // 剪刀：2 铁锭对角（原版）
@@ -5305,6 +5391,7 @@ function resetGame() {                    // 重置：重新生成世界 + 清�
   distWalked = totalKills = deaths = dayTotal = eatenCount = shearedCount = screenshotCount = sleepCount = 0;   // 统计随重置清零
   seenRain = lightningSeen = goldenEaten = false; absorb = 0; zoomHeld = false; shakeT = 0;
   mouseHeld = false; mining = null; crackMesh.visible = false; dragEnd();          // bug 修复：挖掘与拖拽状态一并复位，否则重置后继续挖旧世界的坐标
+  clearPrimedTnt();   // r207：重置清空引信中的 TNT（网格/计时一并释放）
   setWorldSeed(typeof process !== 'undefined' ? 0 : (Math.random() * 2147483647) | 0); _shCache.clear();   // r178：新世界随机种子
   pickSpawnInto(SPAWN);                        // 新世界重新挑出生点
   pos.copy(SPAWN);
@@ -5634,6 +5721,13 @@ gameEl.addEventListener('mousedown', e => {
         uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv();
         return;
       }
+    }
+    // r207：打火石右键 TNT 点燃（原版：打火石点燃、不消耗耐久）；骨粉右键作物/草加速生长
+    if (hit && held && held.id === 125 && hit.id === 69) { primeTnt(hit.x, hit.y, hit.z); uiSound.place(); return; }
+    if (hit && held && held.id === 143 && useBoneMealAt(hit.x, hit.y, hit.z)) {
+      hotbar[slot].count -= 1; if (hotbar[slot].count <= 0) hotbar[slot] = null;
+      uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv();
+      return;
     }
     const ht2 = heldTool();
     if (ht2 && ht2.kind === 'hoe' && hit && (hit.id === 1 || hit.id === 2) && get(hit.x, hit.y + 1, hit.z) === AIR) {   // r171 锄头右键草/泥→耕地
@@ -6328,6 +6422,7 @@ function loop(now) {
     else selMesh.visible = false;
   } else selMesh.visible = false;
   if (started) tickFurnaces(dt);   // r191 bugfix：ESC 暂停菜单冻结熔炉燃烧/烧炼（原版暂停即停）；背包/工作台打开时世界不停仍继续
+  if (started) updatePrimedTnt(dt);   // r207：TNT 引信倒计时（暂停即停，同熔炉）
   if (started) tickCrops(dt);      // r192：作物生长随世界 tick（暂停即停）
   updateAchievements(dt);   // 成就每秒检查（暂停/界面打开时也继续，回到游戏即结算）
   renderBars();                                   // 护甲条/生命条按缓存刷新：穿戴变化（含直接改数组）立即反映
@@ -6459,5 +6554,6 @@ window.__mc = {
   tryShearMob, maxDur, wearTool, TOOL_DUR,
   absorbRef: () => absorb, setAbsorb: v => { absorb = v; renderBars(); },
   zoomHeldRef: () => zoomHeld, shakeRef: () => ({ shakeT, shakeAmp }),
+  tntPrimeRef: primeTnt, primedTntCountRef: () => primedTnt.size, boneMealRef: useBoneMealAt, explodeAtRef: explodeAt,
 };
 })();

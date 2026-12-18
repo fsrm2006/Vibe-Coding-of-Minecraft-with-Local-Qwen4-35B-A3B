@@ -4043,6 +4043,40 @@ if (process.env.FUZZ === '1') {
     console.log('ASSERT r205: 作物读档重新入集（读档后继续结算）+ 存档往返 ✓');
   }
 
+  // ---- r207：TNT 引信爆炸/连锁 + 骨粉催熟/撒植被 ----
+  {
+    const tx = Math.floor(px) + 6, tz = Math.floor(pz) + 6;
+    const ty = mc.surfaceHeightRef(tx, tz) + 1;
+    mc.setBlock(tx, ty, tz, 69, 0);                       // 放一块 TNT
+    if (mc.get(tx, ty, tz) !== 69) throw new Error('r207：TNT 未写入');
+    mc.tntPrimeRef(tx, ty, tz);                           // 打火石点燃语义（直接进引信）
+    if (mc.primedTntCountRef() !== 1) throw new Error('r207：TNT 未进引信列表');
+    for (let i = 0; i < 500 && mc.primedTntCountRef() > 0; i++) pump(1);   // 4 秒引信
+    if (mc.primedTntCountRef() !== 0) throw new Error('r207：TNT 引信未到期引爆');
+    if (mc.get(tx, ty, tz) !== 0) throw new Error('r207：TNT 未炸掉自己所在格：' + mc.get(tx, ty, tz));
+    // 连锁：相邻 TNT 被爆炸波及后延迟引信跟进爆
+    mc.setBlock(tx, ty, tz, 69, 0);
+    mc.setBlock(tx + 1, ty, tz, 69, 0);
+    mc.tntPrimeRef(tx, ty, tz);
+    for (let i = 0; i < 900 && (mc.primedTntCountRef() > 0 || mc.get(tx + 1, ty, tz) === 69); i++) pump(1);
+    if (mc.get(tx + 1, ty, tz) === 69) throw new Error('r207：连锁爆炸未引爆相邻 TNT');
+    // 骨粉：作物催熟
+    const bx3 = Math.floor(px) + 3, bz3 = Math.floor(pz) - 4;
+    const by3 = mc.surfaceHeightRef(bx3, bz3);
+    mc.setBlock(bx3, by3, bz3, 1, 0); mc.setBlock(bx3, by3 + 1, bz3, 46, 0);
+    if (!mc.boneMealRef(bx3, by3 + 1, bz3)) throw new Error('r207：骨粉未对作物生效');
+    if (mc.get(bx3, by3 + 1, bz3) !== 47) throw new Error('r207：骨粉后作物未成熟：' + mc.get(bx3, by3 + 1, bz3));
+    // 骨粉：草方块撒植被
+    const gx3 = Math.floor(px) - 4, gz3 = Math.floor(pz) + 4;
+    const gy3 = mc.surfaceHeightRef(gx3, gz3);
+    mc.setBlock(gx3, gy3, gz3, 1, 0);
+    mc.setBlock(gx3, gy3 + 1, gz3, 0, 0); mc.setBlock(gx3, gy3 + 2, gz3, 0, 0);
+    if (!mc.boneMealRef(gx3, gy3, gz3)) throw new Error('r207：骨粉未对草方块生效');
+    const top3 = mc.get(gx3, gy3 + 1, gz3);
+    if (top3 !== 38 && top3 !== 39 && top3 !== 40) throw new Error('r207：骨粉后草方块未长出植被：' + top3);
+    console.log('ASSERT r207: TNT 引信爆炸 + 连锁爆炸 + 骨粉催熟/草地撒植被 ✓');
+  }
+
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
   const bench = (label, n, setup) => {

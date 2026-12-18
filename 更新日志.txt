@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r202）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r207）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -432,3 +432,12 @@ MiniCraft（网页版「我的世界」）更新日志
 - 原版化：箭命中生物——updateArrows 增加生物盒式命中判定（3 伤 + 闪红 + 致死掉落；跳过射手自己避免射出瞬间自命中）；生物挡在箭路上时玩家被保护。
 - 断言稳固（随机地形 flake 治理）：r204 走廊清障挖到贴地（3 列宽、先清障再取地表高）；r206 僵尸帧后复位位置（AI 追击会走出挡箭列）+ 满血顶住自然回血；白天被动动物刷新窗口 300→900 帧（刷新每 2s 概率 spawn，短窗口偶发全空）。
 - 回归：smoke ×2 PASS（fps 62，r204/r206 断言全绿）+ probe ALL EDGE OK + probe-ui OK；构建号 r206。
+
+r207（TNT 与骨粉：原版考据第二批，爆炸/催熟入原版）
+- 原版考据（[minecraft.wiki/Explosion](https://minecraft.wiki/w/Explosion#1)、[9game](https://www.9game.cn/wodeshijie1/11353491.html)、[gamespot](https://www.gamespot.com/articles/how-to-make-tnt-in-minecraft/1100-6526723/)、[百度百科骨粉](https://baike.baidu.com/item/%E9%AA%A8%E7%B2%89/50111724)）：TNT 合成 3x3 四边中=沙×4、四角+中心=火药×5；打火石右键点燃；引信 4 秒白闪；爆炸波及邻近 TNT 延迟连锁；骨粉 1 骨头→3 骨粉、作物催熟、草方块撒植被。
+- 新方块/物品：TNT id 69（tile 171 红身白带黑 TNT 字）、骨粉 id 143（tile 172 白粉末）；两条配方（骨粉、TNT 3x3）入工作台配方表。
+- TNT 系统：primedTnt 引信表（白闪 6Hz 明暗）；explodeAt 通用爆炸（爆心必炸、exposure 式越远越可能保留、连锁延迟引信 0.4~1.6s、玩家/生物距离伤害、烟火花粒子、镜头震动、touch 重光照重绘）；打火石右键点燃不消耗耐久。
+- 骨粉：右键作物催熟（46→47）、草方块撒杂草/小花（38/39/40）；粒子反馈。
+- 接线：loop 每帧 updatePrimedTnt（暂停即停同熔炉）；resetGame 清引信表；导出 tntPrimeRef/primedTntCountRef/boneMealRef/explodeAtRef 供测试。
+- 自引 bug 修复：爆心格 id=69 不再二次 prime（避免无限自引）；stub 环境 geometry/material 无 dispose 守卫（disposeTntMesh）。
+- 断言：smoke r207 块（TNT 写入/引信引爆/自格炸毁/连锁引爆/骨粉催熟/草地撒植被）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r207。
