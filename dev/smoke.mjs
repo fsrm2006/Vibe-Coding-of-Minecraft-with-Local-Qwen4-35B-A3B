@@ -4256,6 +4256,40 @@ if (process.env.FUZZ === '1') {
     mc.mobsRef().slice().forEach(m => mc.removeMob(m));
     console.log('ASSERT r217：鸡产蛋（物品实体）+ 羊吃草 regrow 羊毛（草→泥土） ✓');
   }
+  // r218 烟熏炉/高炉：食物/矿石白名单 + 2 倍速；普通炉石头→平滑石头
+  {
+    const pcur = mc.posRef();
+    const fx = Math.floor(pcur.x) + 2, fz = Math.floor(pcur.z), fy = mc.surfaceHeightRef(fx, fz) + 1;
+    const key = fx + ',' + fy + ',' + fz;
+    const cook = (blockId, inId, frames) => {
+      mc.set(fx, fy, fz, blockId);
+      mc.openFurnace(fx, fy, fz);
+      const f = mc.furnacesRef().get(key);
+      if (!f) throw new Error('r218：炉状态未建立 id=' + blockId);
+      f.in = { id: inId, count: 8 }; f.fuel = { id: 105, count: 4 }; f.out = null; f.cook = 0; f.burn = 0;
+      pump(frames);
+      const out = f.out ? { id: f.out.id, count: f.out.count } : null;
+      mc.closeFurnace();
+      return out;
+    };
+    // 烟熏炉：生羊肉 10s→5s 一件；stub 帧 dt≈0.016，rate=2 → 620 帧只积 19.8 cook（1 件+余量），760 帧才得 2 件
+    let out = cook(70, 103, 760);
+    if (!out || out.id !== 117 || out.count < 2) throw new Error('r218：烟熏炉 2 倍速烧肉异常：' + JSON.stringify(out));
+    // 烟熏炉拒收铁矿石（白名单）
+    out = cook(70, 20, 760);
+    if (out) throw new Error('r218：烟熏炉不应烧炼铁矿石：' + JSON.stringify(out));
+    // 高炉：铁矿石→铁锭 2 倍速，760 帧应得 2 锭
+    out = cook(71, 20, 760);
+    if (!out || out.id !== 108 || out.count < 2) throw new Error('r218：高炉 2 倍速烧铁异常：' + JSON.stringify(out));
+    // 高炉拒收食物
+    out = cook(71, 103, 760);
+    if (out) throw new Error('r218：高炉不应烧炼食物：' + JSON.stringify(out));
+    // 普通熔炉：石头→平滑石头（10s 一件，760 帧得 1 件）
+    out = cook(32, 3, 760);
+    if (!out || out.id !== 72 || out.count < 1) throw new Error('r218：普通炉石头应烧平滑石头：' + JSON.stringify(out));
+    mc.set(fx, fy, fz, 0);
+    console.log('ASSERT r218：烟熏炉/高炉白名单+2 倍速 + 石头→平滑石头 ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

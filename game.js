@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 176;   // r188：170→176 扩图集条（170=梯子 cutout；原 160-169 已被物品图标占满）
+const TILE = 16, NTILE = 177;   // r188：170→176 扩图集条；r218：176→177（174=烟熏炉 175=高炉 176=平滑石头）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -466,6 +466,23 @@ function makeTile(kind) {
       g.fillStyle = '#6e4c2c'; g.fillRect(2, 0, 1, 16); g.fillRect(13, 0, 1, 16);
       g.fillStyle = '#9a7242'; g.fillRect(4, 2, 8, 2); g.fillRect(4, 7, 8, 2); g.fillRect(4, 12, 8, 2);
       g.fillStyle = '#5a3d22'; g.fillRect(4, 3, 8, 1); g.fillRect(4, 8, 8, 1); g.fillRect(4, 13, 8, 1);
+      break;
+    case 174: // 烟熏炉（r218）：灰身 + 原木横带 + 下口（原版侧面风格简化）
+      g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#6e4c2c'; g.fillRect(0, 2, 16, 3); g.fillRect(0, 11, 16, 3);
+      g.fillStyle = '#3a3a3a'; g.fillRect(4, 7, 8, 4);
+      g.fillStyle = '#5c5c5c'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1);
+      break;
+    case 175: // 高炉（r218）：浅灰身 + 铁锭点缀 + 下口
+      g.fillStyle = '#9aa0a6'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#d8d8d8'; g.fillRect(2, 3, 3, 2); g.fillRect(11, 3, 3, 2); g.fillRect(6, 12, 4, 2);
+      g.fillStyle = '#3a3a3a'; g.fillRect(4, 7, 8, 4);
+      g.fillStyle = '#7a8086'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1);
+      break;
+    case 176: // 平滑石头（r218）：均匀浅灰 + 边线（原版 smooth stone 风格）
+      g.fillStyle = '#a8a8a8'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#8f8f8f'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+      g.fillStyle = '#bcbcbc'; g.fillRect(2, 2, 12, 12);
       break;
     case 173: // 鸡蛋（r217）：透明底 + 奶油色椭圆蛋 + 淡斑（原版物品图标风格）
       g.clearRect(0, 0, 16, 16);
@@ -908,6 +925,9 @@ const BLOCKS = [
   { name: '绿色羊毛', tile: 149 }, { name: '红色羊毛', tile: 150 }, { name: '黑色羊毛', tile: 151 },
   { name: '梯子', tile: 170, shape: 'ladder' },   // id 68（r188）：贴墙攀爬、无碰撞体积；cutout 单面片走 plants 组
   { name: 'TNT', tile: 171 },   // id 69（r207）：打火石右键点燃 4 秒引信白闪爆炸；爆炸波及邻近 TNT 延迟引信连锁
+  { name: '烟熏炉', tile: 174 },   // id 70（r218）：食物烧炼 2 倍速、只收食物（原版 [Smoker] wikitext）
+  { name: '高炉', tile: 175 },    // id 71（r218）：矿石/金属烧炼 2 倍速、只收原料金属与矿石（原版 [Blast Furnace] wikitext）
+  { name: '平滑石头', tile: 176 },   // id 72（r218）：石头烧炼产物；高炉配方底排材料
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1015,9 +1035,11 @@ function wearTool(s, n) {
 // 掉落映射（原版式）：石头掉圆石、矿石掉物品、草掉泥土
 const DROP_MAP = { 3: 4, 19: 105, 20: 106, 34: 107, 36: 110 };
 const XP_ORE = { 19: 1, 20: 2, 34: 3, 35: 4, 36: 6 };   // r216 挖矿石经验：煤 1/铁 2/金 3/红石 4/钻石 6（原版区间取中值）
-const SMELT = { 106: 108, 107: 109, 101: 114, 102: 115, 113: 116, 103: 117, 4: 3, 5: 9, 14: 5 };   // 粗铁→铁锭、粗金→金锭、生肉→熟肉（含羊肉）、圆石→石头、沙→玻璃、砂砾→沙
+const SMELT = { 106: 108, 107: 109, 101: 114, 102: 115, 113: 116, 103: 117, 4: 3, 5: 9, 14: 5, 3: 72, 20: 108, 21: 109 };   // 粗铁→铁锭、粗金→金锭、生肉→熟肉（含羊肉）、圆石→石头、沙→玻璃、砂砾→沙；r218：石头→平滑石头、铁矿石→铁锭、金矿石→金锭（原版矿石烧炼补遗）
 const FUEL = { 105: 8, 7: 4, 21: 4, 23: 4, 6: 1, 104: 0.5 };   // 每件燃料可烧制的件数（煤 8、原木 4、木板 1）
 const SMELT_TIME = 10;                                          // 每件 10 秒
+const SMELT_FOOD_IN = new Set([101, 102, 103, 113]);            // r218：烟熏炉只收生食物
+const SMELT_ORE_IN = new Set([106, 107, 20, 21]);               // r218：高炉只收原料金属/矿石（原版亦收铁/金/链甲/铜工具护甲，本游戏未做金属装备回收）
 // 火把与花草装饰无碰撞体积，也不作为支撑（仙人掌有实体占格但碰撞体积为 0，见 boxesOf）
 const PLANTS = [38, 39, 40, 42, 46, 47, 48, 51, 52];
 const CACTUS = 41;                 // 仙人掌：有窄碰撞体积，且原版生存碰到会掉血
@@ -2016,7 +2038,7 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
       if (isOpaqueForAO(nb) && !OCCLUDERS.has(nb)) continue;      // 被不透明邻居遮挡（床/仙人掌不遮邻面，避免透洞）
       if ((transparent && (nb === id || (id === WATER && nb === 42))) || (id === 10 && nb === 10)) continue;   // 水/冰同类不画内面；水朝向海带格也剔内面（海带格自己补水体积，避免双重混合暗缝）；玻璃-玻璃剔面
       let tile = tileOf(def, f.dir);
-      if (id === 32 || id === 33) {   // 熔炉/箱子：正面朝向随摆放（meta bits0-2），顶=专属顶贴图、其余=侧面（新加同类方块只需 def.front/top/tile）
+      if (id === 32 || id === 33 || id === 70 || id === 71) {   // 熔炉/箱子/烟熏炉/高炉：正面朝向随摆放（meta bits0-2），顶=专属顶贴图、其余=侧面（新加同类方块只需 def.front/top/tile）
         const fd = FN[getMeta(x, y, z) & 7];
         tile = (f.norm[0] === fd[0] && f.norm[2] === fd[2] && f.norm[1] === 0) ? def.front : (f.dir === 'top' ? def.top : def.tile);
       }
@@ -3496,7 +3518,7 @@ function updatePrimedTnt(dt) {
 function spillContainer(id, x, y, z) {   // r208 bug②：容器被毁时内容散落一地并删记录（挖掘/爆炸共用语义；防孤儿 Map 与原地重建幽灵复活）
   const key = cellKey(x, y, z);
   const drop = st => { if (st) spawnItem(st.id, st.count, x + 0.5, y + 0.6, z + 0.5, (Math.random() - 0.5) * 1.4, 1.2, (Math.random() - 0.5) * 1.4); };
-  if (id === 32) { const f = furnaces.get(key); if (f) { drop(f.in); drop(f.fuel); drop(f.out); furnaces.delete(key); } }
+  if (id === 32 || id === 70 || id === 71) { const f = furnaces.get(key); if (f) { drop(f.in); drop(f.fuel); drop(f.out); furnaces.delete(key); } }   // r218：烟熏炉/高炉同熔炉散落
   else if (id === 33) { const c = chests.get(key); if (c) { for (const st of c) drop(st); chests.delete(key); } }
   else if (id === 31) { const g = workbenches.get(key); if (g) { for (const st of g) drop(st); workbenches.delete(key); } }
 }
@@ -3517,7 +3539,7 @@ function explodeAt(ex, ey, ez, power) {
             const rot = getMeta(x, y, z) & 7; const hx = rot === 1 ? 1 : rot === 3 ? -1 : 0, hz = rot === 2 ? 1 : rot === 0 ? -1 : 0;
             for (const s of [-1, 1]) { const qx = x + hx * s, qz = z + hz * s; if (get(qx, y, qz) === 37) setBlock(qx, y, qz, 0); }
           }
-          if (id === 31 || id === 32 || id === 33) spillContainer(id, x, y, z);   // r208 bug②：容器内物品散落（同挖掘语义），避免孤儿 Map 残留/幽灵复活
+          if (id === 31 || id === 32 || id === 33 || id === 70 || id === 71) spillContainer(id, x, y, z);   // r208 bug②：容器内物品散落（同挖掘语义），避免孤儿 Map 残留/幽灵复活；r218 加变体炉
           setBlock(x, y, z, 0);
           if (Math.random() < 0.3) spawnItem(id, 1, x + 0.5, y + 0.5, z + 0.5);
         }
@@ -3928,6 +3950,8 @@ const RECIPES = [
   // 3×3 工作台配方
   { p: [[6, 6, 6], [6, null, 6], [6, 6, 6]], out: { id: 31, count: 1 } },      // 工作台：8 木板围圈（等价图案）
   { p: [[4, 4, 4], [4, null, 4], [4, 4, 4]], out: { id: 32, count: 1 } },      // 熔炉：8 圆石围一圈
+  { p: [[0, 7, 0], [7, 32, 7], [0, 7, 0]], out: { id: 70, count: 1 } },      // r218 烟熏炉：四原木围中心熔炉（原版 wikitext B1/A2/C2/B3）
+  { p: [[108, 108, 108], [108, 32, 108], [72, 72, 72]], out: { id: 71, count: 1 } },   // r218 高炉：5 铁锭+熔炉+3 平滑石头（原版 wikitext）
   { p: [[6, 6, 6], [6, null, 6], [6, 6, null]], out: { id: 33, count: 1 } },   // 箱子：8 木板围一圈（缺角图案）
   { p: [[6, 6], [6, 6], [6, 6]], out: { id: 26, count: 2 } },                  // 门：6 木板 2×3 → 2 扇（原版）
   { p: [[30, 30, 30], [6, 6, 6]], out: { id: 37, count: 1 } },                 // 床：上排 3 羊毛 + 下排 3 木板 → 1 张床（原版，需工作台）
@@ -4160,7 +4184,7 @@ function shiftClickSlot(kind, i) {         // Shift 点击：快捷栏↔主背�
       setFurnaceSlot(field, null); uiSound.pick();
       return;
     }
-    if (cursor && (kind === 'fout' ? false : kind === 'fin' ? SMELT[cursor.id] : FUEL[cursor.id])) {
+    if (cursor && (kind === 'fout' ? false : kind === 'fin' ? (SMELT[cursor.id] && furnaceAccepts(furnacePos, cursor.id)) : FUEL[cursor.id])) {   // r218：变体输入白名单
       setFurnaceSlot(field, cursor); cursor = null; renderCursor(); uiSound.pick();
     }
     return;
@@ -5059,7 +5083,7 @@ function tryPlace() {
   if (tx < pos.x + PW && tx + 1 > pos.x - PW && ty < pos.y + PH && ty + 1 > pos.y && tz < pos.z + PW && tz + 1 > pos.z - PW) return; // 不能放进自己身体
   if (s.id === 25 && !isSolid(get(tx, ty - 1, tz)) && !isSolid(get(tx + 1, ty, tz)) && !isSolid(get(tx - 1, ty, tz)) && !isSolid(get(tx, ty, tz + 1)) && !isSolid(get(tx, ty, tz - 1))) return; // 火把需要支撑
   let m = 0;
-  if (s.id === 32 || s.id === 33) {         // 熔炉/箱子：正面朝向玩家（原版摆放行为），meta bits0-2 = 0:+z 1:+x 2:-z 3:-x
+  if (s.id === 32 || s.id === 33 || s.id === 70 || s.id === 71) {         // 熔炉/箱子/变体炉：正面朝向玩家（原版摆放行为），meta bits0-2 = 0:+z 1:+x 2:-z 3:-x
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     m = fx < -0.5 ? 1 : fx > 0.5 ? 3 : fz < -0.5 ? 0 : 2;
   }
@@ -5133,11 +5157,21 @@ function tickCrops(dt) {
     if (Math.random() < 1 / 30) { setBlock(x, y, z, id + 1, 0); touch(x, y, z); }   // 平均每阶段 ~30 秒（原版约 20+ 分钟，游戏节奏压缩）
   }
 }
+function furnaceAccepts(key, id) {   // r218：变体炉输入白名单（UI 放入校验；tick 内另有同语义过滤）
+  const [x, y, z] = key.split(',').map(Number);
+  const bid = get(x, y, z);
+  if (bid === 70) return SMELT_FOOD_IN.has(id);
+  if (bid === 71) return SMELT_ORE_IN.has(id);
+  return true;
+}
 function tickFurnaces(dt) {
   for (const [key, f] of furnaces) {
     const [x, y, z] = key.split(',').map(Number);
     const wasLit = f.burn > 0;
-    const smelt = f.in ? SMELT[f.in.id] : undefined;
+    const bid = get(x, y, z);                                       // r218：烟熏炉/高炉变体——2 倍速 + 输入白名单
+    const rate = (bid === 70 || bid === 71) ? 2 : 1;
+    const allow = bid === 70 ? SMELT_FOOD_IN.has(f.in ? f.in.id : 0) : bid === 71 ? SMELT_ORE_IN.has(f.in ? f.in.id : 0) : true;
+    const smelt = (f.in && allow) ? SMELT[f.in.id] : undefined;
     // 原版：产物槽满了（或装着别的物品）就停止烧炼，不能吃掉原料
     const outRoom = f.out ? (f.out.id === smelt && f.out.count < STACK) : smelt !== undefined;
     // 原版：一块燃料点燃后会有持续的燃烧时间，燃料格空了也继续烧到火熄灭为止
@@ -5150,8 +5184,8 @@ function tickFurnaces(dt) {
         f.burn = (FUEL[fid] ?? 1) * SMELT_TIME;
         uiSound.click();
       }
-      f.burn -= dt;
-      f.cook += dt;
+      f.burn -= dt * rate;
+      f.cook += dt * rate;
       if (f.cook >= SMELT_TIME && smelt !== undefined && f.in && f.in.count > 0) {
         f.cook = 0;
         f.in.count -= 1;
@@ -5953,7 +5987,7 @@ gameEl.addEventListener('mousedown', e => {
     const hit = ray();
     if (hit && hit.id === 26 && toggleDoorAt(hit.x, hit.y, hit.z)) return;
     if (hit && hit.id === 31) { openWorkbench(hit.x, hit.y, hit.z); return; }   // 右键打开工作台
-    if (hit && hit.id === 32) { openFurnace(hit.x, hit.y, hit.z); return; }     // 右键打开熔炉
+    if (hit && (hit.id === 32 || hit.id === 70 || hit.id === 71)) { openFurnace(hit.x, hit.y, hit.z); return; }     // 右键打开熔炉/烟熏炉/高炉（r218）
     if (hit && hit.id === 33) { openChest(hit.x, hit.y, hit.z); return; }       // 右键打开箱子
     if (hit && hit.id === 37) { sleepAtBed(hit.x, hit.y, hit.z); return; }       // 右键床：夜晚睡觉并记录重生点
     // r190：桶交互（原版语义补完——此前 136/137/138 只有名字和图标、没有任何处理器，是死物品）：
