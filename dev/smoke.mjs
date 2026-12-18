@@ -4290,6 +4290,27 @@ if (process.env.FUZZ === '1') {
     mc.set(fx, fy, fz, 0);
     console.log('ASSERT r218：烟熏炉/高炉白名单+2 倍速 + 石头→平滑石头 ✓');
   }
+  // r219 堆肥桶：投放可堆肥物升层 / 满 8 层收骨粉归零 / 拒腐肉
+  {
+    const pcur = mc.posRef();
+    const cx = Math.floor(pcur.x) + 2, cz = Math.floor(pcur.z), cy = mc.surfaceHeightRef(cx, cz) + 1;
+    mc.set(cx, cy, cz, 73, 0);
+    mc.hotbarRef().fill(null); mc.mainInvRef().fill(null);
+    mc.hotbarRef()[0] = { id: 130, count: 64 };   // 小麦（直接赋槽，绕开 addItem 路径）
+    mc.selectSlot(0);
+    let used = 0;
+    while ((mc.getMeta(cx, cy, cz) & 15) < 8 && used < 40) { mc.compostRef(cx, cy, cz); used++; }
+    if ((mc.getMeta(cx, cy, cz) & 15) < 8) throw new Error('r219：40 次投放未满 8 层：lvl=' + (mc.getMeta(cx, cy, cz) & 15));
+    mc.hotbarRef().fill(null);   // 空手收骨粉
+    mc.compostRef(cx, cy, cz);
+    if (!mc.hotbarRef().concat(mc.mainInvRef()).some(s => s && s.id === 143)) throw new Error('r219：满层未收骨粉');
+    if ((mc.getMeta(cx, cy, cz) & 15) !== 0) throw new Error('r219：收骨粉后应归零');
+    mc.hotbarRef()[0] = { id: 118, count: 1 }; mc.selectSlot(0);   // 腐肉不可堆肥
+    mc.compostRef(cx, cy, cz);
+    if ((mc.getMeta(cx, cy, cz) & 15) !== 0) throw new Error('r219：腐肉不应入桶');
+    mc.set(cx, cy, cz, 0);
+    console.log('ASSERT r219：堆肥桶升层/满层收骨粉/拒腐肉 ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

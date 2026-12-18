@@ -514,3 +514,9 @@ r218（熔炉变体原版化：烟熏炉 / 高炉 + 矿石烧炼补遗）
 - 实现：烟熏炉 id 70 / 高炉 id 71 / 平滑石头 id 72（tile 174/175/176，NTILE 176→177）；SMELT 补遗 石头→平滑石头、铁矿石→铁锭、金矿石→金锭（原版矿石烧炼此前缺失）；tickFurnaces 按位置方块 id 判变体：rate=2（burn 与 cook 同乘）+ 输入白名单 SMELT_FOOD_IN{101,102,103,113}/SMELT_ORE_IN{106,107,20,21}；UI 放入同校验 furnaceAccepts()；右键打开/正面朝向/摆放朝向/容器散落/爆炸散落全链接入 70/71。
 - 自引 bug 修复：smoke 帧数换算——stub 泵帧 dt≈0.016 非 1/60，2 倍速断言 620 帧只积 19.8 cook（1 件），改 760 帧得 2 件。
 - 断言：smoke r218 块（烟熏炉 2 倍速熟肉×2/拒矿石；高炉 2 倍速铁锭×2/拒食物；普通炉石头→平滑石头）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r218。
+
+r219（堆肥桶：骨粉循环闭环）
+- 考据（[Composter](https://minecraft.wiki/w/Composter) wikitext）：7 半砖 U 形配方（A1/A2/C1/C2/A3/B3/C3）；右键投放可堆肥物升层（0~8，首层必成功、其余按物品概率）；满 8 层右键（或破坏）收骨粉；桶不保留堆肥、破坏掉空桶；燃料 1.5 件。
+- 实现：堆肥桶 id 73（tile 177，NTILE 177→178；meta bits0-3=层数）；COMPOSTABLE 概率表（种子/小麦/芦苇/树叶/花/苹果）；useComposter() 右键接线；网格=空心木箱四壁+底+内部堆肥层（高度随层数、满层骨粉色面）；配方入工作台表（SLAB_ID 按 shape 查找防 id 移位）；FUEL[73]=1.5。
+- 自引 bug 修复：useComposter 内 renderHotbar 未定义引用（改 refreshInvUI）；满层收骨粉改 addItem（背包满内部自掉落，勿重复 spawnItem）。
+- 断言：smoke r219 块（升层满 8/满层收骨粉归零/拒腐肉；直接赋槽绕开 giveItem 路径）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r219。

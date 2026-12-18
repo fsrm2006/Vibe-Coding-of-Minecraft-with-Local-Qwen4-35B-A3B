@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 177;   // r188：170→176 扩图集条；r218：176→177（174=烟熏炉 175=高炉 176=平滑石头）
+const TILE = 16, NTILE = 178;   // r188：170→176 扩图集条；r218：176→177；r219：177→178（177=堆肥桶）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -466,6 +466,12 @@ function makeTile(kind) {
       g.fillStyle = '#6e4c2c'; g.fillRect(2, 0, 1, 16); g.fillRect(13, 0, 1, 16);
       g.fillStyle = '#9a7242'; g.fillRect(4, 2, 8, 2); g.fillRect(4, 7, 8, 2); g.fillRect(4, 12, 8, 2);
       g.fillStyle = '#5a3d22'; g.fillRect(4, 3, 8, 1); g.fillRect(4, 8, 8, 1); g.fillRect(4, 13, 8, 1);
+      break;
+    case 177: // 堆肥桶（r219）：木箱身 + 竖板纹 + 上下箍带（原版侧面风格简化）
+      g.fillStyle = '#9a7242'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#7a5a32'; g.fillRect(3, 0, 1, 16); g.fillRect(7, 0, 1, 16); g.fillRect(11, 0, 1, 16);
+      g.fillStyle = '#5c4322'; g.fillRect(0, 0, 16, 2); g.fillRect(0, 14, 16, 2);
+      g.fillStyle = '#b8905c'; g.fillRect(0, 7, 16, 1);
       break;
     case 174: // 烟熏炉（r218）：灰身 + 原木横带 + 下口（原版侧面风格简化）
       g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, 16, 16);
@@ -928,6 +934,7 @@ const BLOCKS = [
   { name: '烟熏炉', tile: 174 },   // id 70（r218）：食物烧炼 2 倍速、只收食物（原版 [Smoker] wikitext）
   { name: '高炉', tile: 175 },    // id 71（r218）：矿石/金属烧炼 2 倍速、只收原料金属与矿石（原版 [Blast Furnace] wikitext）
   { name: '平滑石头', tile: 176 },   // id 72（r218）：石头烧炼产物；高炉配方底排材料
+  { name: '堆肥桶', tile: 177 },   // id 73（r219）：meta bits0-3=堆肥层 0~8；右键投放可堆肥物/满层收骨粉（原版 [Composter] wikitext）
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1036,10 +1043,12 @@ function wearTool(s, n) {
 const DROP_MAP = { 3: 4, 19: 105, 20: 106, 34: 107, 36: 110 };
 const XP_ORE = { 19: 1, 20: 2, 34: 3, 35: 4, 36: 6 };   // r216 挖矿石经验：煤 1/铁 2/金 3/红石 4/钻石 6（原版区间取中值）
 const SMELT = { 106: 108, 107: 109, 101: 114, 102: 115, 113: 116, 103: 117, 4: 3, 5: 9, 14: 5, 3: 72, 20: 108, 21: 109 };   // 粗铁→铁锭、粗金→金锭、生肉→熟肉（含羊肉）、圆石→石头、沙→玻璃、砂砾→沙；r218：石头→平滑石头、铁矿石→铁锭、金矿石→金锭（原版矿石烧炼补遗）
-const FUEL = { 105: 8, 7: 4, 21: 4, 23: 4, 6: 1, 104: 0.5 };   // 每件燃料可烧制的件数（煤 8、原木 4、木板 1）
+const FUEL = { 105: 8, 7: 4, 21: 4, 23: 4, 6: 1, 104: 0.5, 73: 1.5 };   // 每件燃料可烧制的件数（煤 8、原木 4、木板 1；r219 堆肥桶 1.5 同原版）
 const SMELT_TIME = 10;                                          // 每件 10 秒
 const SMELT_FOOD_IN = new Set([101, 102, 103, 113]);            // r218：烟熏炉只收生食物
 const SMELT_ORE_IN = new Set([106, 107, 20, 21]);               // r218：高炉只收原料金属/矿石（原版亦收铁/金/链甲/铜工具护甲，本游戏未做金属装备回收）
+const SLAB_ID = BLOCKS.findIndex(b => b && b.shape === 'slab');   // r219：堆肥桶配方用半砖 id（按 shape 查找，防 id 表移位）
+const COMPOSTABLE = { 120: 0.3, 130: 0.65, 135: 0.5, 9: 0.3, 38: 0.65, 39: 0.65, 40: 0.65, 100: 0.65 };   // r219：可堆肥物→成功概率（原版子集：种子/小麦/芦苇/树叶/花/苹果；首层必成功）
 // 火把与花草装饰无碰撞体积，也不作为支撑（仙人掌有实体占格但碰撞体积为 0，见 boxesOf）
 const PLANTS = [38, 39, 40, 42, 46, 47, 48, 51, 52];
 const CACTUS = 41;                 // 仙人掌：有窄碰撞体积，且原版生存碰到会掉血
@@ -1961,6 +1970,20 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
       }
       if (def.shape === 'ladder') {
         pushLadderQuad(plants, x, y, z, getMeta(x, y, z) & 3, def.tile);
+        continue;
+      }
+      if (id === 73) {   // r219 堆肥桶：空心木箱（四壁+底）+ 内部堆肥层（高度随 meta 层数）+ 满层骨粉面
+        const lv = getMeta(x, y, z) & 15;
+        const t = 0.09;
+        pushSub(opaque, x, y, z, x + t, y + 1, z + 1, 177, 1, x, y, z);
+        pushSub(opaque, x + 1 - t, y, z, x + 1, y + 1, z + 1, 177, 1, x, y, z);
+        pushSub(opaque, x + t, y, z, x + 1 - t, y + 1, z + t, 177, 1, x, y, z);
+        pushSub(opaque, x + t, y, z + 1 - t, x + 1 - t, y + 1, z + 1, 177, 1, x, y, z);
+        pushSub(opaque, x, y, z, x + 1, y + 0.1, z + 1, 6, 0.6, x, y, z);
+        if (lv > 0) {
+          const h = 0.1 + lv * 0.09;
+          pushSub(opaque, x + t, y + 0.1, z + t, x + 1 - t, y + h, z + 1 - t, lv >= 8 ? 172 : 2, lv >= 8 ? 1.1 : 0.8, x, y, z);
+        }
         continue;
       }
       if (def.shape === 'bed') {
@@ -3952,6 +3975,7 @@ const RECIPES = [
   { p: [[4, 4, 4], [4, null, 4], [4, 4, 4]], out: { id: 32, count: 1 } },      // 熔炉：8 圆石围一圈
   { p: [[0, 7, 0], [7, 32, 7], [0, 7, 0]], out: { id: 70, count: 1 } },      // r218 烟熏炉：四原木围中心熔炉（原版 wikitext B1/A2/C2/B3）
   { p: [[108, 108, 108], [108, 32, 108], [72, 72, 72]], out: { id: 71, count: 1 } },   // r218 高炉：5 铁锭+熔炉+3 平滑石头（原版 wikitext）
+  { p: [[SLAB_ID, 0, SLAB_ID], [SLAB_ID, 0, SLAB_ID], [SLAB_ID, SLAB_ID, SLAB_ID]], out: { id: 73, count: 1 } },   // r219 堆肥桶：7 半砖 U 形（原版 wikitext 配方）
   { p: [[6, 6, 6], [6, null, 6], [6, 6, null]], out: { id: 33, count: 1 } },   // 箱子：8 木板围一圈（缺角图案）
   { p: [[6, 6], [6, 6], [6, 6]], out: { id: 26, count: 2 } },                  // 门：6 木板 2×3 → 2 扇（原版）
   { p: [[30, 30, 30], [6, 6, 6]], out: { id: 37, count: 1 } },                 // 床：上排 3 羊毛 + 下排 3 木板 → 1 张床（原版，需工作台）
@@ -5354,6 +5378,26 @@ function showRecipe(r) {                           // 3×3 摆法图 + 材料名
     mats.map(m => itemName(m) + ' ×' + flat.filter(v => v === m).length).join('、') +
     '<br><span style="opacity:.6">' + where + '</span>';
 }
+function useComposter(x, y, z) {   // r219：右键堆肥桶——投放可堆肥物（首层必成功、其余按概率）/满 8 层收骨粉归零（原版 [Composter] wikitext）
+  const lvl = getMeta(x, y, z) & 15;
+  if (lvl >= 8) {
+    setMeta(x, y, z, 0);
+    addItem(143, 1);   // 背包满时 addItem 内部已掉落地（r219）
+    blip(520, 0.12, 'sine', 0.06, 640);   // 原版 block.composter.ready
+    touch(x, y, z);
+    return true;
+  }
+  const held = hotbar[slot];
+  const chance = held ? COMPOSTABLE[held.id] : undefined;
+  if (chance === undefined) return false;
+  if (lvl > 0 && Math.random() >= chance) { blip(240, 0.07, 'triangle', 0.04, 200); return true; }   // 投放成功但层数未加（原版概率语义）
+  held.count -= 1; if (held.count <= 0) hotbar[slot] = null;
+  setMeta(x, y, z, lvl + 1);
+  blip(320, 0.08, 'triangle', 0.05, 380);   // 原版 block.composter.fill_success
+  touch(x, y, z);
+  refreshInvUI();   // 手持槽计数刷新（r219）
+  return true;
+}
 function toggleDoorAt(x, y, z) {
   if (get(x, y, z) !== 26) return false;
   const up = getMeta(x, y, z) & 32;
@@ -5986,6 +6030,7 @@ gameEl.addEventListener('mousedown', e => {
     if (tryBreedMob()) return;                                  // r215 手持小麦右键被动动物：求爱/幼体加速
     const hit = ray();
     if (hit && hit.id === 26 && toggleDoorAt(hit.x, hit.y, hit.z)) return;
+    if (hit && hit.id === 73 && useComposter(hit.x, hit.y, hit.z)) return;   // r219：右键堆肥桶
     if (hit && hit.id === 31) { openWorkbench(hit.x, hit.y, hit.z); return; }   // 右键打开工作台
     if (hit && (hit.id === 32 || hit.id === 70 || hit.id === 71)) { openFurnace(hit.x, hit.y, hit.z); return; }     // 右键打开熔炉/烟熏炉/高炉（r218）
     if (hit && hit.id === 33) { openChest(hit.x, hit.y, hit.z); return; }       // 右键打开箱子
@@ -6794,6 +6839,7 @@ window.__mc = {
   tempAtRef: (x, z) => tempAt(x, z),
   invOpenRef: () => invOpenFlag, openInv, closeInv,
   tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, arrowsRef: () => arrows, clearArrows, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子；r204：箭矢钩子
+  compostRef: useComposter,   // r219：堆肥桶测试钩子
   spawnArrowRef: spawnArrow,   // r206：测试钩子（手动放箭验证箭-生物命中）
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),
