@@ -154,16 +154,31 @@ function makeTile(kind) {
     case 3: // 石头
       noiseFill('#7d7d7d', ['#8a8a8a', '#6f6f6f', '#828282']);   // r196：原版 stone 平均灰（旧版过亮发白）
       for (let i = 0; i < 12; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#636363');
+      // r211 美化：原版 stone 的软暗斑簇（2~3 像素团），替代纯散点
+      for (let i = 0; i < 4; i++) { const sx = Math.floor(rnd() * 13), sy = Math.floor(rnd() * 13); g.fillStyle = 'rgba(99,99,99,0.55)'; g.fillRect(sx, sy, 2, 1); g.fillRect(sx + 1, sy + 1, 2, 1); }
       break;
     case 4: // 圆石
       noiseFill('#828282', ['#767676', '#8d8d8d']);   // r196：圆石基色随原版压暗
-      g.strokeStyle = '#5c5c5c'; g.lineWidth = 1;
-      for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(rnd() * 16, rnd() * 16, 2 + rnd() * 3, 0, 6.28); g.stroke(); }
+      // r211 美化：原版 cobblestone 是「砂浆缝包着圆石团」——实心石团+暗缝描边+团内高光，替代旧版空心圆圈
+      for (let i = 0; i < 6; i++) {
+        const cx = 2 + (i % 3) * 5 + Math.floor(rnd() * 2), cy = 2 + Math.floor(i / 3) * 7 + Math.floor(rnd() * 3);
+        g.fillStyle = ['#8d8d8d', '#7a7a7a', '#959595'][Math.floor(rnd() * 3)];
+        g.beginPath(); g.arc(cx, cy, 2.6 + rnd() * 1.2, 0, 6.28); g.fill();
+        g.strokeStyle = '#565656'; g.lineWidth = 1;
+        g.beginPath(); g.arc(cx, cy, 2.6 + rnd() * 0.2, 0, 6.28); g.stroke();
+        g.fillStyle = '#a0a0a0'; g.fillRect(cx - 1, cy - 2, 2, 1);
+      }
       break;
     case 5: noiseFill('#e3d9a0', ['#efe3ac', '#d9cd92', '#e6daa2']); break;   // r196：原版 sand 平均色
     case 6: // 木板
       noiseFill('#b8905f', ['#c19a68', '#ab8255']);
-      for (let y = 3, i = 0; y < 16; y += 4, i++) { g.fillStyle = '#8f6b44'; g.fillRect(0, y, 16, 1); if (i % 2) { g.fillStyle = '#a37c50'; g.fillRect(8, y - 3, 1, 3); } }
+      // r211 美化：原版 planks 每板横纹+错缝竖接头+板内细木纹丝
+      for (let y = 3, i = 0; y < 16; y += 4, i++) {
+        g.fillStyle = '#8f6b44'; g.fillRect(0, y, 16, 1);
+        g.fillStyle = '#a37c50'; g.fillRect(i % 2 ? 8 : 3, y - 3, 1, 3);
+        g.fillStyle = '#c9a271';
+        for (let k = 0; k < 3; k++) g.fillRect(1 + Math.floor(rnd() * 14), y - 3 + Math.floor(rnd() * 3), 2, 1);
+      }
       break;
     case 7: // 原木侧面（树皮纵纹）
       noiseFill('#75543a', ['#826045', '#6a4c31', '#75543a']);   // r196：对齐原版 oak_log 树皮平均色
@@ -181,14 +196,22 @@ function makeTile(kind) {
       for (let i = 0; i < 24; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), rnd() > 0.5 ? '#315226' : '#82ba6e');
       break;
     case 10: // 玻璃
-      g.fillStyle = 'rgba(200,235,250,0.28)'; g.fillRect(0, 0, 16, 16);
-      g.strokeStyle = 'rgba(225,245,255,0.75)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, 15, 15);
-      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.moveTo(3, 12); g.lineTo(12, 3); g.stroke();
+      // r211 美化+合并白边：边框像素只留在「整块玻璃轮廓」边——相连边由建网格 UV 内移 1.5px 剔除（game.js 玻璃 UV 分支）
+      g.fillStyle = 'rgba(198,232,248,0.22)'; g.fillRect(0, 0, 16, 16);
+      g.strokeStyle = 'rgba(232,247,255,0.8)'; g.lineWidth = 1; g.strokeRect(0.5, 0.5, 15, 15);
+      g.strokeStyle = 'rgba(255,255,255,0.38)'; g.beginPath(); g.moveTo(3, 12); g.lineTo(12, 3); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.25)'; g.beginPath(); g.moveTo(5, 13); g.lineTo(13, 5); g.stroke();
       break;
     case 11: // 砖块
-      noiseFill('#a4543f', ['#96483a', '#b15c47']);
-      g.fillStyle = '#d8c9b8';
-      for (let row = 0; row < 4; row++) { g.fillRect(0, row * 4 + 3, 16, 1); g.fillRect(row % 2 ? 4 : 8, row * 4, 1, 3); }
+      // r211 美化：原版 bricks=砂浆底+错缝砖块（每砖微色差+顶缘高光），替代旧版整面噪点+细缝
+      g.fillStyle = '#d8c9b8'; g.fillRect(0, 0, 16, 16);
+      for (let row = 0; row < 4; row++) {
+        for (let bx = (row % 2 ? -4 : 0); bx < 16; bx += 8) {
+          g.fillStyle = ['#a8523d', '#9c4a38', '#b25c46'][Math.floor(rnd() * 3)];
+          g.fillRect(bx, row * 4, 7, 3);
+          g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(bx, row * 4, 7, 1);
+        }
+      }
       break;
     case 12: // 水
       noiseFill('#3f6fce', ['#4a7fdd', '#3765b8']);   // r196：对齐原版 water 平均蓝（旧版偏暗偏紫）
@@ -2006,8 +2029,8 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
         if (id === 10) {   // 玻璃连续放置：某条边的邻居也是玻璃 → 该边 UV 内移一个像素宽，去掉两边接缝处的边框像素
           const uAx = f.norm[0] !== 0 ? 2 : 0, vAx = f.norm[1] !== 0 ? 2 : 1;
           const du = c[uAx] === 0 ? -1 : 1, dv = c[vAx] === 0 ? -1 : 1;
-          if (get(x + (uAx === 0 ? du : 0), y + (uAx === 1 ? du : 0), z + (uAx === 2 ? du : 0)) === 10) u = c[uAx] === 0 ? 0.0625 : 0.9375;
-          if (get(x + (vAx === 0 ? dv : 0), y + (vAx === 1 ? dv : 0), z + (vAx === 2 ? dv : 0)) === 10) v = c[vAx] === 0 ? 0.0625 : 0.9375;
+          if (get(x + (uAx === 0 ? du : 0), y + (uAx === 1 ? du : 0), z + (uAx === 2 ? du : 0)) === 10) u = c[uAx] === 0 ? 0.09375 : 0.90625;
+          if (get(x + (vAx === 0 ? dv : 0), y + (vAx === 1 ? dv : 0), z + (vAx === 2 ? dv : 0)) === 10) v = c[vAx] === 0 ? 0.09375 : 0.90625;
         }
         target.pos.push(x + c[0], y + c[1], z + c[2]);
         target.uv.push((tile * TILE + u * TILE) / (NTILE * TILE), v);
