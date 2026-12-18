@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r213）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r214）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -483,3 +483,9 @@ r213（水-岩浆反应：原版黑曜石/圆石生成入原版）
 - 反应产物走 waterRawSet 轻量写（脏区块+邻格水调度）+ 冷却蒸汽颗粒。
 - 测试治理：r207 液体豁免断言的岩浆/TNT 挪到水源 7 格流距外（tx-6/tx-5），避免新反应把豁免岩浆合法转成黑曜石干扰断言；新增 r213 断言（源→16、流动→4）。
 - 回归：smoke PASS（fps 62，r207/r213 断言绿）+ probe ALL EDGE OK + probe-ui OK；构建号 r213。
+
+r214（流动岩浆：原版 Lava 考据 + 雷击时序修复）
+- 原版考据（[minecraft.wiki/Lava](https://minecraft.wiki/w/Lava)、[mcmod](https://www.mcmod.cn/item/000905.html)、[百度百科](https://baike.baidu.com/item/%E7%86%B5%E6%B5%86/6343872)）：主世界岩浆源水平流距 3 格、每格 30 tick（≈1.5s）、断源后流动不再 lingering、下落为独立 copy；触水与 r213 反应链接续（源→黑曜石/流动→圆石）。
+- game.js 岩浆系统：lavaActive/lavaOrder/lavaTouched/lavaClock 队列（FIFO+每帧预算 200 格/步、1.5s 步进）；lavaRawSet 写入+脏区块+scheduleLavaAround 入队；lavaUpdate：源铺水平 6 级与下落 copy 7 级、支撑判定（上方岩浆或邻格供给级更高，源按 8 计）、断源消亡、流动 lv-2 至 2 停；setBlock 钩子把玩家/生物改动入队；loop 每帧 updateLava(dt)。
+- 自引 bug 修复：支撑判定首版用源 meta 0 比较导致流动级立即消亡（流距 0）→ 供给级 supVal(源=8)；r202 flake 根因=进雨帧 lightningT 初值 0 立即雷击伤生物 → setWeather 进雨/雷暴后 8~23s 才落第一道闪电（原版语义）。
+- 断言：smoke r214 块（流距 3 格/级 6/断源消亡/下落 copy）；回归 smoke PASS（fps 62，r202/r214 绿）+ probe ALL EDGE OK + probe-ui OK；构建号 r214。

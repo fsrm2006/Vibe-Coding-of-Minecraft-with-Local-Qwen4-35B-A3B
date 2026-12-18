@@ -4180,6 +4180,28 @@ if (process.env.FUZZ === '1') {
     console.log('ASSERT r213: 水-岩浆反应（源→黑曜石 / 流动→圆石） ✓');
   }
 
+  // ---- r214：岩浆流动（原版 [Lava]：源外 3 格流距、1.5s/格、断源消亡、下落 copy） ----
+  {
+    let tx = Math.floor(px) + 60, tz = Math.floor(pz) + 60;
+    const ty = mc.surfaceHeightRef(tx, tz) + 1;
+    for (let i = -2; i <= 6; i++) { mc.setBlock(tx + i, ty - 1, tz, 1, 0); mc.setBlock(tx + i, ty, tz, 0, 0); mc.setBlock(tx + i, ty + 1, tz, 0, 0); }
+    mc.setBlock(tx, ty, tz, 50, 0);                                // 岩浆源（setBlock 钩子入模拟队列）
+    for (let i = 0; i < 900 && mc.get(tx + 3, ty, tz) !== 50; i++) pump(1);
+    if (mc.get(tx + 3, ty, tz) !== 50) throw new Error('r214：岩浆未流到源外第 3 格：id=' + mc.get(tx + 3, ty, tz) + ' q=' + mc.lavaActiveRef().size);
+    if (mc.get(tx + 4, ty, tz) === 50) throw new Error('r214：岩浆超过原版流距（源外 3 格）');
+    if (mc.getMeta(tx + 1, ty, tz) !== 6) throw new Error('r214：岩浆第 1 格应 6 级：=' + mc.getMeta(tx + 1, ty, tz));
+    // 断源消亡：挖掉源后流动岩浆应退去
+    mc.setBlock(tx, ty, tz, 0, 0);
+    for (let i = 0; i < 900 && mc.get(tx + 3, ty, tz) === 50; i++) pump(1);
+    if (mc.get(tx + 3, ty, tz) === 50) throw new Error('r214：断源后流动岩浆未消亡');
+    // 下落 copy：悬空源下方应补岩浆
+    mc.setBlock(tx + 2, ty + 3, tz, 50, 0);
+    for (let i = 0; i < 900 && mc.get(tx + 2, ty, tz) !== 50; i++) pump(1);
+    if (mc.get(tx + 2, ty, tz) !== 50) throw new Error('r214：下落岩浆未补下方格');
+    for (let i = -2; i <= 6; i++) { mc.setBlock(tx + i, ty - 1, tz, 0, 0); mc.setBlock(tx + i, ty, tz, 0, 0); mc.setBlock(tx + i, ty + 1, tz, 0, 0); mc.setBlock(tx + i, ty + 3, tz, 0, 0); }
+    console.log('ASSERT r214: 岩浆流动（流距 3 格/级 6/断源消亡/下落 copy） ✓');
+  }
+
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
   const bench = (label, n, setup, capMs) => {

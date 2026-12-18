@@ -5252,6 +5252,9 @@ function setBlock(x, y, z, v, m = 0) {
       if (get(nx, ny, nz) === WATER) { waterTouched.add(wkey(nx, ny, nz)); scheduleWaterAround(nx, ny, nz); }
     }
   }
+  // r214 岩浆流动：岩浆格变化（新增/移除）或邻格岩浆被更新 → 拉进模拟队列（原版方块更新驱动；天然岩浆湖不模拟）
+  if (v === 50 || prev === 50) { lavaTouched.add(lkey(x, y, z)); scheduleLavaAround(x, y, z); }
+  else for (const d of WATER_DIR6) { const nx2 = x + d[0], ny2 = y + d[1], nz2 = z + d[2]; if (get(nx2, ny2, nz2) === 50) { lavaTouched.add(lkey(nx2, ny2, nz2)); scheduleLavaAround(nx2, ny2, nz2); } }
 }
 function touch(x, y, z, R = 17) {
   relightArea(x, y, z, R);                      // 光照变化会传到相邻区块（光源 14 级衰减）
@@ -5351,6 +5354,63 @@ function waterUpdate(x, y, z) {
   } else if (get(x, y - 1, z) === 50) waterLavaReact(x, y - 1, z, 'water');   // r213：下落水触及岩浆→反应
   if (get(x, y + 1, z) === WATER && get(x, y - 1, z) === WATER) return;   // r190：柱体/水下（上下皆水）只传导不水平铺张——否则水柱填充满下方后中段会漏铺成「空气中的水幕」
   if (lv > 1) for (const [dx, dz] of WATER_DIR4) { const tid = get(x + dx, y, z + dz); if (tid === AIR) waterRawSet(x + dx, y, z + dz, WATER, lv - 1); else if (tid === 50) waterLavaReact(x + dx, y, z + dz, 'water'); }
+}
+
+// ---------- r214：岩浆流动（原版 [Lava] wiki：主世界流距源外 3 格、每格 30 tick≈1.5s、断源后流动岩浆消亡、下落 copy） ----------
+const lavaActive = new Set(), lavaOrder = [];
+let lavaOrderIdx = 0;
+const lavaTouched = new Set();
+let lavaClock = 0;
+const lkey = (x, y, z) => x + ',' + y + ',' + z;
+function scheduleLava(x, y, z) { const k = lkey(x, y, z); if (!lavaActive.has(k)) { lavaActive.add(k); lavaOrder.push(k); } }
+function scheduleLavaAround(x, y, z) {
+  scheduleLava(x, y, z);
+  scheduleLava(x + 1, y, z); scheduleLava(x - 1, y, z);
+  scheduleLava(x, y + 1, z); scheduleLava(x, y - 1, z);
+  scheduleLava(x, y, z + 1); scheduleLava(x, y, z - 1);
+}
+function lavaRawSet(x, y, z, v, m) {
+  if (v === 50) lavaTouched.add(lkey(x, y, z));   // 模拟自身写出的岩浆格视为已触发（扩散链）
+  set(x, y, z, v); setMeta(x, y, z, m);
+  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  waterDirtyChunks.add(ck(cx, cz));
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) pendingMesh.add(ck(cx + dx, cz + dz));
+  scheduleLavaAround(x, y, z);
+}
+function lavaUpdate(x, y, z) {
+  if (!lavaTouched.has(lkey(x, y, z))) return;   // 天然岩浆湖静态不模拟
+  if (get(x, y, z) !== 50) return;
+  const lv = getMeta(x, y, z);
+  if (lv === 0) {                                   // 岩浆源：水平四邻空气铺 6 级 + 正下方空气下落 8 级；触水走反应
+    for (const [dx, dz] of WATER_DIR4) { const tid = get(x + dx, y, z + dz); if (tid === AIR) lavaRawSet(x + dx, y, z + dz, 50, 6); else if (tid === WATER) waterLavaReact(x + dx, y, z + dz, 'lava'); }
+    const below = get(x, y - 1, z); if (below === AIR) lavaRawSet(x, y - 1, z, 50, 7); else if (below === WATER) waterLavaReact(x, y - 1, z, 'lava');
+    return;
+  }
+  // 流动岩浆：支撑判定（上方岩浆或邻格供给级更高：源按 8 计），断源消亡（原版 1.6.1：移除源后流动不再 lingering）
+  let sup = get(x, y + 1, z) === 50;
+  if (!sup) for (const [dx, dz] of WATER_DIR4) { if (get(x + dx, y, z + dz) === 50) { const nv = getMeta(x + dx, y, z + dz); if ((nv === 0 ? 8 : nv) > lv) { sup = true; break; } } }
+  if (!sup) { lavaRawSet(x, y, z, AIR, 0); return; }
+  const below = get(x, y - 1, z);
+  if (below === AIR) lavaRawSet(x, y - 1, z, 50, 7);
+  else if (below === WATER) waterLavaReact(x, y - 1, z, 'lava');
+  if (get(x, y + 1, z) === 50 && get(x, y - 1, z) === 50) return;   // 柱体中段只向下传导
+  if (lv > 2) for (const [dx, dz] of WATER_DIR4) { const tid = get(x + dx, y, z + dz); if (tid === AIR) lavaRawSet(x + dx, y, z + dz, 50, lv - 2); else if (tid === WATER) waterLavaReact(x + dx, y, z + dz, 'lava'); }
+}
+function updateLava(dt) {
+  if (lavaActive.size === 0) return;
+  lavaClock += dt;
+  if (lavaClock < 1.5) return;                      // 原版 30 tick/格 ≈ 1.5 秒一步（比水慢一个量级）
+  lavaClock = 0;
+  let n = 0;
+  while (lavaOrderIdx < lavaOrder.length) {
+    const k = lavaOrder[lavaOrderIdx++];
+    if (!lavaActive.has(k)) continue;
+    lavaActive.delete(k);
+    const p = k.split(',');
+    lavaUpdate(+p[0], +p[1], +p[2]);
+    if (++n >= 200) break;
+  }
+  if (lavaOrderIdx === lavaOrder.length) { lavaOrder.length = 0; lavaOrderIdx = 0; }
 }
 function updateWater() {
   if (waterActive.size === 0 && waterDirtyChunks.size === 0) return;
@@ -6505,7 +6565,7 @@ function loop(now) {
   processPendingRelight(1);                    // 每帧清 1 个「含光源区块被丢弃」后周围残留的亮度
   processRepaint(6, 4);                        // r172：8→6，昼夜周期重绘摊得更平；r187：4ms 时间闸
   clouds.position.x = pos.x; clouds.position.z = pos.z;
-  if (started && !uiPause) { updateMining(dt); updateWater(); }
+  if (started && !uiPause) { updateMining(dt); updateWater(); updateLava(dt); }   // r214：岩浆流动每帧驱动（内部 1.5s 步进）
   // r169：准星选中方块描边跟随（界面打开/未开始时隐藏）
   if (started && !uiPause) {
     const selHit = ray();
@@ -6603,7 +6663,7 @@ window.__mc = {
   saveGame, loadGame, applyPayload,
   getLight, getSrcLight: (x, y, z) => srcAt(x, y, z), getSkyLight: (x, y, z) => skyAt(x, y, z), skyRef: () => sky,
   onGroundRef: () => onGround, inWaterRef: () => inWater, startedRef: () => started,
-  relightAll, relightArea, relightBox, getMeta, setMeta, boxesOf, setBlock, waterActiveRef: () => waterActive,
+  relightAll, relightArea, relightBox, getMeta, setMeta, boxesOf, setBlock, waterActiveRef: () => waterActive, lavaActiveRef: () => lavaActive, lavaClockRef: () => lavaClock,   // r214：岩浆流动测试钩子
   audioReady: () => ac !== null,
   armorRef: () => armor, armorPoints, armorRatio, furnacesRef: () => furnaces, chestsRef: () => chests, workbenchesRef: () => workbenches,
   deadRef: () => dead, sleepingRef: () => sleeping, respawnPointRef: () => respawnPoint,
@@ -6623,7 +6683,7 @@ window.__mc = {
   handSceneRef: () => handScene, handCamRef: () => handCam, armGroupRef: () => armGroup, handMeshRef: () => handMesh,
   handFlatRef: () => handFlat, occludersRef: () => [...OCCLUDERS],
   swingTRef: () => swingT, lastHandIdRef: () => lastHandId, buildHandMesh, updateHandView,
-  weatherRef: () => weather, setWeather: w => { weather = w; applyWeather(); }, weatherTRef: () => weatherT, setWeatherT: v => { weatherT = v; },
+  weatherRef: () => weather, setWeather: w => { weather = w; applyWeather(); lightningT = (w === 'rain' || w === 'storm') ? 8 + Math.random() * 15 : 0; }, weatherTRef: () => weatherT, setWeatherT: v => { weatherT = v; },   // r214：进雨/雷暴后 8~23s 才落第一道闪电（原版语义；旧版 lightningT 初值 0 导致进雨帧立即雷击伤生物，测试 flake 根因）
   rainMeshRef: () => rainMesh, snowMeshRef: () => snowMesh, updateWeatherFx,
   blockPartsRef: () => blockParts, spawnBreakParts, updateBlockParts, clearBlockParts,
   uwPrevRef: () => uwPrev, updateUnderwaterView,
