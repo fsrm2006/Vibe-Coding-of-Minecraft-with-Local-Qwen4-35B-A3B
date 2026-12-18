@@ -520,3 +520,10 @@ r219（堆肥桶：骨粉循环闭环）
 - 实现：堆肥桶 id 73（tile 177，NTILE 177→178；meta bits0-3=层数）；COMPOSTABLE 概率表（种子/小麦/芦苇/树叶/花/苹果）；useComposter() 右键接线；网格=空心木箱四壁+底+内部堆肥层（高度随层数、满层骨粉色面）；配方入工作台表（SLAB_ID 按 shape 查找防 id 移位）；FUEL[73]=1.5。
 - 自引 bug 修复：useComposter 内 renderHotbar 未定义引用（改 refreshInvUI）；满层收骨粉改 addItem（背包满内部自掉落，勿重复 spawnItem）。
 - 断言：smoke r219 块（升层满 8/满层收骨粉归零/拒腐肉；直接赋槽绕开 giveItem 路径）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r219。
+
+r220（红石基础：拉杆 / 红石粉 / 红石灯）
+- 考据（[Redstone Dust](https://minecraft.wiki/w/Redstone_Dust) wikitext）：红石粉导线传信号 0~15、每格减 1、最大 15 格；电源（拉杆）向邻导线供 15；消费者（红石灯）邻通电导线或亮电源即亮。
+- 实现：红石粉 id 74（tile 178，shape plant 无碰撞，贴地细线+连接臂网格、亮度乘数 0.45/1.5 随 power）；拉杆 id 75（tile 179/180/181，meta bit0=开，右键 toggle+click 声）；红石灯 id 76（tile 182/183 灭/亮，meta bit0=亮，亮=自发光乘数同火把辉光语义）。
+- 红石网络：rsLevers/rsLamps 集合（放置登记/破坏与爆炸注销/读档 rescanRedstone ±48 格重建）；updateRedstone() BFS 衰减 + 灯判定 + power diff touch 重建导线网格；loop 帧末 rsDirty 重算；resetGame 清空。
+- 放置规则：红石粉/拉杆需地面支撑（原版贴附语义）；NTILE 178→184。
+- 断言：smoke r220 块（灭时导线断电/开时 15-14-13 衰减/邻线灯亮/灭后灯灭）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r220。

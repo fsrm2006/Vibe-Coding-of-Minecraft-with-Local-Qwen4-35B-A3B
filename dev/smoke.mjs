@@ -4311,6 +4311,36 @@ if (process.env.FUZZ === '1') {
     mc.set(cx, cy, cz, 0);
     console.log('ASSERT r219：堆肥桶升层/满层收骨粉/拒腐肉 ✓');
   }
+  // r220 红石基础：拉杆源 15 → 导线每格减 1 → 红石灯亮；toggle 灭
+  {
+    const pcur = mc.posRef();
+    const cz = Math.floor(pcur.z);
+    let gy = 0;
+    for (let dx = 1; dx <= 4; dx++) gy = Math.max(gy, mc.surfaceHeightRef(Math.floor(pcur.x) + dx, cz));
+    gy += 1;
+    for (let dx = 1; dx <= 4; dx++) {
+      const sx = Math.floor(pcur.x) + dx;
+      for (let y = mc.surfaceHeightRef(sx, cz) + 1; y < gy; y++) mc.set(sx, y, cz, 3);   // 填平支撑
+    }
+    const lx = Math.floor(pcur.x) + 1;
+    mc.set(lx, gy, cz, 75, 0);                                  // 拉杆
+    mc.set(lx + 1, gy, cz, 74, 0); mc.set(lx + 2, gy, cz, 74, 0); mc.set(lx + 3, gy, cz, 74, 0);   // 导线×3
+    mc.set(lx + 4, gy, cz, 76, 0);                              // 灯
+    mc.rsRescanRef();
+    if (mc.rsPowerRef(lx + 1, gy, cz) !== 0) throw new Error('r220：拉杆灭时导线不应通电');
+    mc.rsLeverRef(lx, gy, cz);                                  // toggle 开
+    pump(1);
+    if (mc.rsPowerRef(lx + 1, gy, cz) !== 15) throw new Error('r220：邻拉杆导线应 15 级：' + mc.rsPowerRef(lx + 1, gy, cz));
+    if (mc.rsPowerRef(lx + 2, gy, cz) !== 14) throw new Error('r220：第二格导线应 14 级：' + mc.rsPowerRef(lx + 2, gy, cz));
+    if (mc.rsPowerRef(lx + 3, gy, cz) !== 13) throw new Error('r220：第三格导线应 13 级：' + mc.rsPowerRef(lx + 3, gy, cz));
+    if (!(mc.getMeta(lx + 4, gy, cz) & 1)) throw new Error('r220：邻通电导线的灯应亮');
+    mc.rsLeverRef(lx, gy, cz);                                  // toggle 灭
+    pump(1);
+    if (mc.rsPowerRef(lx + 3, gy, cz) !== 0) throw new Error('r220：拉杆灭后导线应断电');
+    if (mc.getMeta(lx + 4, gy, cz) & 1) throw new Error('r220：拉杆灭后灯应灭');
+    for (let dx = 1; dx <= 4; dx++) mc.set(lx - 1 + dx, gy, cz, 0);   // 清理摆放格
+    console.log('ASSERT r220：红石 15 级衰减 + 拉杆源 + 红石灯亮灭 ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

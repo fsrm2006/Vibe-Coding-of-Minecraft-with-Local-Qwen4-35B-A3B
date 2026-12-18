@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 178;   // r188：170→176 扩图集条；r218：176→177；r219：177→178（177=堆肥桶）
+const TILE = 16, NTILE = 184;   // r188：170→176；r218：→177；r219：→178；r220：178=红石粉 179=拉杆座 180/181=拉杆杆（灭/亮）182/183=红石灯（灭/亮）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -466,6 +466,34 @@ function makeTile(kind) {
       g.fillStyle = '#6e4c2c'; g.fillRect(2, 0, 1, 16); g.fillRect(13, 0, 1, 16);
       g.fillStyle = '#9a7242'; g.fillRect(4, 2, 8, 2); g.fillRect(4, 7, 8, 2); g.fillRect(4, 12, 8, 2);
       g.fillStyle = '#5a3d22'; g.fillRect(4, 3, 8, 1); g.fillRect(4, 8, 8, 1); g.fillRect(4, 13, 8, 1);
+      break;
+    case 178: // 红石粉（r220）：透明底 + 十字红线（亮度由顶点乘数调：灭 0.45 / 亮 1.5）
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#b32222'; g.fillRect(0, 6, 16, 4); g.fillRect(6, 0, 4, 16);
+      g.fillStyle = '#d43a3a'; g.fillRect(0, 7, 16, 1); g.fillRect(7, 0, 1, 16);
+      break;
+    case 179: // 拉杆座（r220）：圆石座
+      g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#6e6e6e'; g.fillRect(2, 2, 5, 4); g.fillRect(9, 6, 5, 4); g.fillRect(4, 10, 6, 4);
+      g.fillStyle = '#a5a5a5'; g.fillRect(0, 0, 16, 1);
+      break;
+    case 180: // 拉杆杆-灭（r220）：透明底 + 灰杆 + 灰 knob
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#8a8a8a'; g.fillRect(7, 4, 2, 10); g.fillRect(6, 2, 4, 3);
+      break;
+    case 181: // 拉杆杆-亮（r220）：亮杆 + 红 knob
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#b8b8b8'; g.fillRect(7, 4, 2, 10); g.fillStyle = '#cc3322'; g.fillRect(5, 1, 6, 4);
+      break;
+    case 182: // 红石灯-灭（r220）：木棕 + 边框
+      g.fillStyle = '#6e4c2c'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#5a3d22'; g.fillRect(0, 0, 16, 2); g.fillRect(0, 14, 16, 2); g.fillRect(0, 0, 2, 16); g.fillRect(14, 0, 2, 16);
+      g.fillStyle = '#7a5a32'; g.fillRect(3, 3, 10, 10);
+      break;
+    case 183: // 红石灯-亮（r220）：橙亮面 + 亮心
+      g.fillStyle = '#e8a33d'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#ffd27a'; g.fillRect(2, 2, 12, 12);
+      g.fillStyle = '#ffe9b8'; g.fillRect(5, 5, 6, 6);
       break;
     case 177: // 堆肥桶（r219）：木箱身 + 竖板纹 + 上下箍带（原版侧面风格简化）
       g.fillStyle = '#9a7242'; g.fillRect(0, 0, 16, 16);
@@ -935,6 +963,9 @@ const BLOCKS = [
   { name: '高炉', tile: 175 },    // id 71（r218）：矿石/金属烧炼 2 倍速、只收原料金属与矿石（原版 [Blast Furnace] wikitext）
   { name: '平滑石头', tile: 176 },   // id 72（r218）：石头烧炼产物；高炉配方底排材料
   { name: '堆肥桶', tile: 177 },   // id 73（r219）：meta bits0-3=堆肥层 0~8；右键投放可堆肥物/满层收骨粉（原版 [Composter] wikitext）
+  { name: '红石粉', tile: 178, shape: 'plant', transparent: true, cutout: true },   // id 74（r220）：导线 15 级衰减（原版 [Redstone Dust] wikitext）
+  { name: '拉杆', tile: 179, shape: 'plant', transparent: true },   // id 75（r220）：电源（meta bit0=开）；右键 toggle
+  { name: '红石灯', tile: 182 },   // id 76（r220）：消费者（meta bit0=亮；亮=183 贴图+自发光乘数）
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1984,6 +2015,32 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
           const h = 0.1 + lv * 0.09;
           pushSub(opaque, x + t, y + 0.1, z + t, x + 1 - t, y + h, z + 1 - t, lv >= 8 ? 172 : 2, lv >= 8 ? 1.1 : 0.8, x, y, z);
         }
+        continue;
+      }
+      if (id === 74) {   // r220 红石粉：贴地细线 + 连接臂（邻导线/拉杆自动连接；无邻则十字）；亮度乘数随 power
+        const pw = rsWirePower.get(rsKeyOf(x, y, z)) || 0;
+        const lum = pw > 0 ? 1.5 : 0.45;
+        const arms = [];
+        for (const [dx, , dz] of RS_DIR4) { const nid = get(x + dx, y, z + dz); if (nid === 74 || nid === 75) arms.push([dx, dz]); }
+        if (!arms.length) arms.push([1, 0], [-1, 0], [0, 1], [0, -1]);
+        pushSub(opaque, x + 0.375, y, z + 0.375, x + 0.625, y + 0.06, z + 0.625, 178, lum, x, y, z);
+        for (const [dx, dz] of arms) {
+          if (dx > 0) pushSub(opaque, x + 0.5, y, z + 0.375, x + 1, y + 0.06, z + 0.625, 178, lum, x, y, z);
+          else if (dx < 0) pushSub(opaque, x, y, z + 0.375, x + 0.5, y + 0.06, z + 0.625, 178, lum, x, y, z);
+          else if (dz > 0) pushSub(opaque, x + 0.375, y, z + 0.5, x + 0.625, y + 0.06, z + 1, 178, lum, x, y, z);
+          else pushSub(opaque, x + 0.375, y, z, x + 0.625, y + 0.06, z + 0.5, 178, lum, x, y, z);
+        }
+        continue;
+      }
+      if (id === 75) {   // r220 拉杆：圆石座 + 杆（knob 亮红=开）
+        const on = getMeta(x, y, z) & 1;
+        pushSub(opaque, x + 0.1875, y, z + 0.1875, x + 0.8125, y + 0.15, z + 0.8125, 179, 1, x, y, z);
+        pushSub(opaque, x + 0.4375, y + 0.15, z + 0.4375, x + 0.5625, y + 0.65, z + 0.5625, on ? 181 : 180, on ? 1.3 : 1, x, y, z);
+        continue;
+      }
+      if (id === 76) {   // r220 红石灯：灭/亮双贴图（亮=自发光乘数，同火把辉光语义）
+        const lit = getMeta(x, y, z) & 1;
+        pushSub(opaque, x, y, z, x + 1, y + 1, z + 1, lit ? 183 : 182, lit ? 1.25 : 1, x, y, z);
         continue;
       }
       if (def.shape === 'bed') {
@@ -3552,6 +3609,9 @@ function explodeAt(ex, ey, ez, power) {
       for (let z = Math.floor(ez - R); z <= Math.floor(ez + R); z++) {
         const id = get(x, y, z);
         if (id === 0 || id === 12 || id === WATER || id === 50) continue;   // 空气/基岩/液体豁免（原版：爆炸不消除水与岩浆，水下 TNT 不炸出海窟）
+        if (id === 75) rsLevers.delete(rsKeyOf(x, y, z));      // r220：爆炸注销红石元件
+        if (id === 76) rsLamps.delete(rsKeyOf(x, y, z));
+        if (id === 74 || id === 75 || id === 76) rsDirty = true;
         const d = Math.hypot(x + 0.5 - ex, y + 0.5 - ey, z + 0.5 - ez);
         if (d > R) continue;
         const self = (x === Math.floor(ex) && y === Math.floor(ey) && z === Math.floor(ez));
@@ -4964,6 +5024,9 @@ function spawnParts(x, y, z, color, count, spread, up) {
 function finishBreak(cell) {
   const id = cell.id, x = cell.x, y = cell.y, z = cell.z;
   if (id === 12 || id === WATER || id === 50) return;   // 基岩/水/岩浆不可直接破坏（r169：岩浆用桶取）
+  if (id === 75) rsLevers.delete(rsKeyOf(x, y, z));      // r220：红石网络注销（导线/灯由 BFS 经 get() 实时读，无需注销）
+  if (id === 76) rsLamps.delete(rsKeyOf(x, y, z));
+  if (id === 74 || id === 75 || id === 76) rsDirty = true;
   if (!creative) exhaustion = Math.min(8, exhaustion + 0.005);          // 破坏方块加 0.005（上限 8 不积压）
   if (!creative) {                                                        // 工具耐久：每挖一格 -1（档位不够也照样消耗）；损坏则清空槽位
     const hs = hotbar[slot];
@@ -5106,6 +5169,7 @@ function tryPlace() {
   if (cur !== AIR && cur !== WATER && cur !== 38 && cur !== 39 && cur !== 40) return;
   if (tx < pos.x + PW && tx + 1 > pos.x - PW && ty < pos.y + PH && ty + 1 > pos.y && tz < pos.z + PW && tz + 1 > pos.z - PW) return; // 不能放进自己身体
   if (s.id === 25 && !isSolid(get(tx, ty - 1, tz)) && !isSolid(get(tx + 1, ty, tz)) && !isSolid(get(tx - 1, ty, tz)) && !isSolid(get(tx, ty, tz + 1)) && !isSolid(get(tx, ty, tz - 1))) return; // 火把需要支撑
+  if ((s.id === 74 || s.id === 75) && ty > 0 && !isSolid(get(tx, ty - 1, tz))) return;   // r220：红石粉/拉杆需地面支撑（原版贴附语义）
   let m = 0;
   if (s.id === 32 || s.id === 33 || s.id === 70 || s.id === 71) {         // 熔炉/箱子/变体炉：正面朝向玩家（原版摆放行为），meta bits0-2 = 0:+z 1:+x 2:-z 3:-x
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -5160,6 +5224,9 @@ function tryPlace() {
     setBlock(bx, ty, bz, 37, m);                            // 床尾格（bit3 = 0）
   }
   setBlock(tx, ty, tz, s.id, s.id === 37 ? (m | 8) : m);   // 床头格带 bit3 标记
+  if (s.id === 75) rsLevers.add(rsKeyOf(tx, ty, tz));      // r220：红石网络登记
+  if (s.id === 76) rsLamps.add(rsKeyOf(tx, ty, tz));
+  if (s.id === 74 || s.id === 75 || s.id === 76) updateRedstone();
   if (s.id === 26) uiSound.door(); else playPlace(s.id);
   if (swingT < 0) swingT = 0;   // 放置时手臂挥一次（单次挥动；swingT 在手持视图段定义，运行时已初始化）
   placedTotal++;   // 成就「建筑大师」计数
@@ -5377,6 +5444,65 @@ function showRecipe(r) {                           // 3×3 摆法图 + 材料名
   recipeInfoEl.innerHTML = '<b>' + itemName(r.out.id) + ' ×' + r.out.count + '</b><br>' +
     mats.map(m => itemName(m) + ' ×' + flat.filter(v => v === m).length).join('、') +
     '<br><span style="opacity:.6">' + where + '</span>';
+}
+// ---------- r220 红石基础：拉杆（源 15）/ 红石粉（导线 15 级衰减）/ 红石灯（消费者）（原版 [Redstone Dust] wikitext：信号 0~15、每格减 1、最大 15 格） ----------
+const rsLevers = new Set(), rsLamps = new Set();
+const rsWirePower = new Map();
+let rsPrevPower = new Map();
+let rsDirty = false;
+const RS_DIR6 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
+const RS_DIR4 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+function rsKeyOf(x, y, z) { return x + ',' + y + ',' + z; }
+function updateRedstone() {
+  rsWirePower.clear();
+  const q = [];
+  for (const k of rsLevers) {
+    const [x, y, z] = k.split(',').map(Number);
+    if (get(x, y, z) === 75 && (getMeta(x, y, z) & 1)) q.push([x, y, z, 15, true]);
+  }
+  const seen = new Set();
+  while (q.length) {
+    const [x, y, z, p, isSrc] = q.shift();
+    if (!isSrc && get(x, y, z) === 74) rsWirePower.set(rsKeyOf(x, y, z), Math.max(rsWirePower.get(rsKeyOf(x, y, z)) || 0, p));
+    if (p <= 1) continue;
+    for (const [dx, dy, dz] of RS_DIR6) {
+      const nx = x + dx, ny = y + dy, nz = z + dz, nk = rsKeyOf(nx, ny, nz);
+      if (seen.has(nk) || get(nx, ny, nz) !== 74) continue;
+      seen.add(nk);
+      q.push([nx, ny, nz, isSrc ? 15 : p - 1, false]);
+    }
+  }
+  for (const k of rsLamps) {   // 灯：相邻通电导线或亮拉杆 → 亮
+    const [x, y, z] = k.split(',').map(Number);
+    let lit = false;
+    for (const [dx, dy, dz] of RS_DIR6) {
+      const nx = x + dx, ny = y + dy, nz = z + dz;
+      if (get(nx, ny, nz) === 74 && (rsWirePower.get(rsKeyOf(nx, ny, nz)) || 0) > 0) { lit = true; break; }
+      if (get(nx, ny, nz) === 75 && (getMeta(nx, ny, nz) & 1)) { lit = true; break; }
+    }
+    if (lit !== !!(getMeta(x, y, z) & 1)) { setMeta(x, y, z, lit ? 1 : 0); touch(x, y, z); }
+  }
+  const allKeys = new Set([...rsWirePower.keys(), ...rsPrevPower.keys()]);   // 导线亮度重建：仅 power 变化的格 touch
+  for (const k of allKeys) {
+    if ((rsWirePower.get(k) || 0) !== (rsPrevPower.get(k) || 0)) { const [x, y, z] = k.split(',').map(Number); touch(x, y, z); }
+  }
+  rsPrevPower = new Map(rsWirePower);
+}
+function leverToggle(x, y, z) {
+  setMeta(x, y, z, getMeta(x, y, z) ^ 1);
+  uiSound.click();
+  touch(x, y, z);
+  updateRedstone();
+}
+function rescanRedstone() {
+  rsLevers.clear(); rsLamps.clear();
+  const px = Math.floor(pos.x), pz = Math.floor(pos.z);
+  for (let x = px - 48; x <= px + 48; x++) for (let z = pz - 48; z <= pz + 48; z++) for (let y = 0; y < H; y++) {
+    const id = get(x, y, z);
+    if (id === 75) rsLevers.add(rsKeyOf(x, y, z));
+    else if (id === 76) rsLamps.add(rsKeyOf(x, y, z));
+  }
+  updateRedstone();
 }
 function useComposter(x, y, z) {   // r219：右键堆肥桶——投放可堆肥物（首层必成功、其余按概率）/满 8 层收骨粉归零（原版 [Composter] wikitext）
   const lvl = getMeta(x, y, z) & 15;
@@ -5714,6 +5840,7 @@ async function pickOpenFile() {             // 每次都弹窗口；用户取消
   } catch (e) { return null; }
 }
 function resetGame() {                    // 重置：重新生成世界 + 清空生物/掉落物/玩家状态
+  rsLevers.clear(); rsLamps.clear(); rsWirePower.clear(); rsPrevPower = new Map(); rsDirty = false;   // r220：红石网络清空
   clearXPOrbs(); xp = 0; xpLevel = 0; updateXpDOM();   // r216：经验球/等级重置
   for (const g of chunkGroups.values()) scene.remove(g);   // 清空区块网格与数据（旧世界的建筑必须消失）
   chunkGroups.clear(); CHUNKS.clear(); pendingMesh.clear(); genQueue.clear(); pendingRelight.clear(); lightPendingKeys.clear(); repaintQueue = []; coInvalidate();
@@ -5898,6 +6025,7 @@ function applyPayload(p) {
   for (const k1 of waterTouched) { const p1 = k1.split(','); scheduleWater(+p1[0], +p1[1], +p1[2]); }
   pos.set(p.pos[0], p.pos[1], p.pos[2]); vel.set(0, 0, 0);
   supX = Math.floor(pos.x); supZ = Math.floor(pos.z); standY = pos.y;   // 读档后重置潜行支撑锚点
+  rescanRedstone();   // r220：读档后重建红石网络（拉杆/灯集合随世界重建）
   yaw = p.yaw; pitch = p.pitch; fly = !!p.fly;
   dayTicks = p.dayTicks ?? 3000; lastDayTickBucket = -1;
   creative = !!p.creative; slot = p.slot ?? 0;
@@ -6031,6 +6159,7 @@ gameEl.addEventListener('mousedown', e => {
     const hit = ray();
     if (hit && hit.id === 26 && toggleDoorAt(hit.x, hit.y, hit.z)) return;
     if (hit && hit.id === 73 && useComposter(hit.x, hit.y, hit.z)) return;   // r219：右键堆肥桶
+    if (hit && hit.id === 75) { leverToggle(hit.x, hit.y, hit.z); return; }   // r220：右键拉杆 toggle
     if (hit && hit.id === 31) { openWorkbench(hit.x, hit.y, hit.z); return; }   // 右键打开工作台
     if (hit && (hit.id === 32 || hit.id === 70 || hit.id === 71)) { openFurnace(hit.x, hit.y, hit.z); return; }     // 右键打开熔炉/烟熏炉/高炉（r218）
     if (hit && hit.id === 33) { openChest(hit.x, hit.y, hit.z); return; }       // 右键打开箱子
@@ -6780,6 +6909,7 @@ function loop(now) {
   if (started) tickFurnaces(dt);   // r191 bugfix：ESC 暂停菜单冻结熔炉燃烧/烧炼（原版暂停即停）；背包/工作台打开时世界不停仍继续
   if (started) updatePrimedTnt(dt);   // r207：TNT 引信倒计时（暂停即停，同熔炉）
   if (started) tickCrops(dt);      // r192：作物生长随世界 tick（暂停即停）
+  if (rsDirty) { rsDirty = false; updateRedstone(); }   // r220：破坏/爆炸注销红石元件后帧末重算
   updateAchievements(dt);   // 成就每秒检查（暂停/界面打开时也继续，回到游戏即结算）
   renderBars();                                   // 护甲条/生命条按缓存刷新：穿戴变化（含直接改数组）立即反映
   updateItems(dt);
@@ -6840,6 +6970,7 @@ window.__mc = {
   invOpenRef: () => invOpenFlag, openInv, closeInv,
   tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, arrowsRef: () => arrows, clearArrows, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子；r204：箭矢钩子
   compostRef: useComposter,   // r219：堆肥桶测试钩子
+  rsPowerRef: (x, y, z) => rsWirePower.get(rsKeyOf(x, y, z)) || 0, rsLeverRef: leverToggle, rsRescanRef: rescanRedstone,   // r220：红石测试钩子
   spawnArrowRef: spawnArrow,   // r206：测试钩子（手动放箭验证箭-生物命中）
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),
