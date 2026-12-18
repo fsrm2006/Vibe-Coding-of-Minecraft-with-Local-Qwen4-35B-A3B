@@ -416,3 +416,10 @@ MiniCraft（网页版「我的世界」）更新日志
 - 优化点：①粒子池 partPool/partMesh 复用 Mesh+Material（旧实现每粒子 new Mesh+Material，掉落/脚步/溅水/燃烧全走池）；②updateItems 轴数组提升为模块常量 ITEM_AXES + 静止物品快速路径（跳过三轴 AABB 扫描），rest 判定只在物理跑完后更新防振荡；③亡灵暴晒屋顶扫描按生物缓存（m.roofT 0.4s 复查或换列重算，旧实现每亡灵每帧 ~90 次 get()）；④sunElev 在 updateMobs 顶每帧算一次（旧实现每生物各算）；⑤粒子缩放改 scale.set() 兼容全部桩件/真实 THREE。
 - r202 断言稳固（三轮 flake 治理）：测试期间自然天气切换转雨浇灭 fire → 暴晒段前 setWeather('clear')+setWeatherT(9999) 冻结天气；苦力怕爆炸推挤致生物 ≤1 格瞬态悬空 → 生物接地断言改为仅悬浮高于当地地表 >1.2 格才报错；蜘蛛游荡误报 → 改 hp 不减+aggro<=0 断言。4 连跑稳定。
 - 回归：smoke ×2 PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r203。
+【r204】小白原版化（远程攻击者）+ 收尾审计（2026-12-19，用户「检查一遍该做的都做完没，没有继续做」）
+
+- 收尾审计：game.js 无 TODO/FIXME 残留；smoke 无 DBG 钩子残留；工作树干净；删除已废弃且引用不存在的 dev/perf.mjs（基准已并入 smoke PERF=1 段）。
+- 小白（skeleton）原版化：旧实现只会游荡无攻击 → 现 4~14 格且有视线（眼高到玩家胸高每 0.5 格采样）时站定拉弓 0.7s 放箭、冷却 2s；<4 格追击、<2 格近战 1 伤；20 格外游荡。
+- 箭矢系统：arrows 实体数组 + arrowPool mesh 池（复用粒子池模式）；箭速 26 格/秒、轻重力 6、命中玩家判定 0.6 格扣 3 血（「被小白箭射死」）、插墙/6s 超时消失；resetGame/读档清箭回池；导出 arrowsRef/clearArrows 供测试。
+- smoke 新断言 r204：露天列生成小白 → 300 帧内必放箭 + 拉弓期间站定（漂移<3）+ 箭命中或插墙/超时消失。
+- 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r204。

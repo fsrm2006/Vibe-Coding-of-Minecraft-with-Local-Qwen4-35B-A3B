@@ -3939,6 +3939,30 @@ async function run() {
   const hpR = zm2.hp;
   for (let i = 0; i < 120; i++) { zm2.vel.x = 0; zm2.vel.z = 0; pump(1); }
   if (zm2.hp < hpR) throw new Error('r202：雨天燃烧未浇灭');
+  // r204：小白远程——6~9 格露天列站定拉弓放箭；箭命中玩家扣血或插墙消失；站定拉弓期间位移小
+  mc.setWeather('clear'); mc.setWeatherT(9999);
+  mc.setDayTicks(6000);
+  let sx = Math.floor(px) + 6;
+  for (let dx = 5; dx <= 9; dx++) {
+    const x = Math.floor(px) + dx;
+    const g2 = mc.surfaceHeightRef(x, Math.floor(pz));
+    let open = true;
+    for (let y = g2 + 2; y <= g2 + 6; y++) if (mc.get(x, y, Math.floor(pz)) !== 0) { open = false; break; }
+    if (open) { sx = x; break; }
+  }
+  const gk = mc.surfaceHeightRef(sx, Math.floor(pz));
+  mc.spawnMob('skeleton', sx + 0.5, gk + 1, Math.floor(pz) + 0.5);
+  const skm = mc.mobsRef()[mc.mobsRef().length - 1];
+  const skx0 = skm.pos.x, skz0 = skm.pos.z;
+  const hpS = mc.healthRef();
+  let fired = false, hpLow = hpS, sawEmpty = false;
+  for (let i = 0; i < 300; i++) { pump(1); if (mc.arrowsRef().length > 0) fired = true; else if (fired) sawEmpty = true; hpLow = Math.min(hpLow, mc.healthRef()); }
+  const drift = Math.hypot(skm.pos.x - skx0, skm.pos.z - skz0);
+  mc.removeMob(skm); mc.clearArrows();
+  if (!fired) throw new Error('r204：小白未放箭（距离/视线不成立？）');
+  if (drift > 3) throw new Error('r204：拉弓期间站定失效（漂移 ' + drift.toFixed(2) + '）');
+  if (!(hpLow < hpS || sawEmpty)) throw new Error('r204：箭既未命中玩家也未插墙/超时消失');
+  console.log('ASSERT r204 combat: 小白站定拉弓放箭（箭实体+池化）+ 命中/插墙 ✓');
   mc.setWeather('clear');
   mc.mobsRef().slice().forEach(m => mc.removeMob(m));
   mc.setDayTicks(6000);

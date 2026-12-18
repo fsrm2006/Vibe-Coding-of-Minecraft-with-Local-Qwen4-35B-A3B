@@ -2859,6 +2859,7 @@ function update(dt) {
     camera.rotation.set(pitch, yaw, 0);
     camera.rotation.z = 0;   // 死亡/睡眠冻帧：清掉走路起伏留下的侧倾
     updateMobs(dt);
+    updateArrows(dt);
     return;
   }
 
@@ -3041,12 +3042,60 @@ function update(dt) {
   updateCameraFeel(dt);   // 走路镜头起伏 + 疾跑/水下 FOV（在相机落位之后叠加，pos 每帧重设不累积）
 
   updateMobs(dt);
+  updateArrows(dt);
   highlightTarget();
 }
 let lastDayTickBucket = -1;
 
 // ---------- 生物（猪 / 僵尸） ----------
 const mobs = [];
+// ---------- r204：小白箭矢（原版：小白为远程攻击者）——箭实体+物理+命中判定，mesh 池化复用 ----------
+const arrows = [];
+const arrowPool = [];
+function arrowMesh() {
+  let a = arrowPool.pop();
+  if (!a) {
+    a = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.06), new THREE.MeshBasicMaterial({ color: 0xd8d0c0 }));
+    scene.add(a);
+  }
+  a.visible = true;
+  return a;
+}
+function losToPlayer(m) {   // 视线判定：小白眼高到玩家胸高每 0.5 格采样，遇实心即看不见不能射
+  const sx = m.pos.x, sy = m.pos.y + MOB_SIZE[m.type].h * 0.8, sz = m.pos.z;
+  const tx = pos.x, ty = pos.y + 1.2, tz = pos.z;
+  const l = Math.hypot(tx - sx, ty - sy, tz - sz);
+  const steps = Math.max(1, Math.ceil(l / 0.5));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (isSolid(get(Math.floor(sx + (tx - sx) * t), Math.floor(sy + (ty - sy) * t), Math.floor(sz + (tz - sz) * t)))) return false;
+  }
+  return true;
+}
+function spawnArrow(m) {
+  const sx = m.pos.x, sy = m.pos.y + MOB_SIZE[m.type].h * 0.85, sz = m.pos.z;
+  const dx = pos.x - sx, dy = pos.y + 1.2 - sy, dz = pos.z - sz;
+  const l = Math.hypot(dx, dy, dz) || 1;
+  const sp = 26;                                    // 箭速（格/秒）：快而平直的原版手感
+  arrows.push({ pos: new THREE.Vector3(sx, sy, sz), vel: new THREE.Vector3(dx / l * sp, dy / l * sp, dz / l * sp), life: 6, mesh: arrowMesh() });
+}
+function updateArrows(dt) {
+  for (let i = arrows.length - 1; i >= 0; i--) {
+    const a = arrows[i];
+    a.life -= dt;
+    a.vel.y -= 6 * dt;                              // 轻重力：弹道平直略带下坠
+    a.pos.x += a.vel.x * dt; a.pos.y += a.vel.y * dt; a.pos.z += a.vel.z * dt;
+    let dead = a.life <= 0;
+    if (!dead && isSolid(get(Math.floor(a.pos.x), Math.floor(a.pos.y), Math.floor(a.pos.z)))) dead = true;   // 插墙消失
+    if (!dead && Math.hypot(a.pos.x - pos.x, a.pos.y - (pos.y + 0.9), a.pos.z - pos.z) < 0.6) { damagePlayer(3, '被小白箭射死'); dead = true; }
+    if (dead) { a.mesh.visible = false; arrowPool.push(a.mesh); arrows.splice(i, 1); }
+    else {
+      a.mesh.position.copy(a.pos);
+      a.mesh.rotation.set(0, Math.atan2(-a.vel.z, a.vel.x), 0);   // 水平朝向（箭小且快，不模拟俯仰）
+    }
+  }
+}
+function clearArrows() { for (const a of arrows) { a.mesh.visible = false; arrowPool.push(a.mesh); } arrows.length = 0; }
 const MOB_SIZE = { pig: { w: 0.58, h: 1.4, cy: 0.78 }, cow: { w: 0.62, h: 1.6, cy: 0.95 }, sheep: { w: 0.55, h: 1.5, cy: 0.85 }, chicken: { w: 0.3, h: 0.7, cy: 0.45 }, zombie: { w: 0.3, h: 1.9, cy: 1.0 }, creeper: { w: 0.4, h: 1.7, cy: 0.85 }, skeleton: { w: 0.3, h: 1.99, cy: 1.05 }, spider: { w: 0.7, h: 0.9, cy: 0.45 } };
 const MOB_SCALE = { pig: 1.3, cow: 1.25, sheep: 1.3, spider: 1.2 };   // 动物模型放大到原版体型（鸡不变）；蜘蛛宽而扁
 // 生物皮肤：64×64 分区贴图，头 / 躯干 / 四肢各占独立区块，逐部件单独 UV，不拉伸
@@ -3389,6 +3438,28 @@ function updateMobs(dt) {
       } else {
         if (m.wanderT <= 0) { m.wanderT = 2 + Math.random() * 4; m.yaw = Math.random() * 6.28; }
         m.vel.x = Math.cos(m.yaw) * 1.2; m.vel.z = Math.sin(m.yaw) * 1.2;
+      }
+    } else if (m.type === 'skeleton') {
+      // r204 原版化：小白为远程攻击者——4~14 格且有视线时站定拉弓 0.7s 放箭；<4 格近身 melee 1 伤；其余游荡
+      const dx = pos.x - m.pos.x, dz = pos.z - m.pos.z;
+      const d = Math.hypot(dx, dz);
+      m.shootT = (m.shootT || 0) - dt;
+      if (d < 20 && !creative) {
+        m.yaw = Math.atan2(dz, dx);
+        if (d >= 4 && d <= 14 && losToPlayer(m)) {
+          m.vel.x *= 0.5; m.vel.z *= 0.5;                          // 站定拉弓
+          if (m.charge === undefined) { if (m.shootT <= 0) { m.charge = 0.7; m.shootT = 2.0; } }
+          else { m.charge -= dt; if (m.charge <= 0) { m.charge = undefined; spawnArrow(m); } }
+        } else {
+          m.charge = undefined;
+          if (d < 4) { m.vel.x = Math.cos(m.yaw) * 2.6; m.vel.z = Math.sin(m.yaw) * 2.6; if (d < 2 && m.atkCd <= 0) { if (damagePlayer(1, '被小白攻击')) m.atkCd = 1.2; } }
+          else { m.vel.x = Math.cos(m.yaw) * 1.8; m.vel.z = Math.sin(m.yaw) * 1.8; }
+        }
+      } else if (m.fleeT > 0) {
+        m.vel.x = Math.cos(m.yaw) * 3.6; m.vel.z = Math.sin(m.yaw) * 3.6;
+      } else {
+        if (m.wanderT <= 0) { m.wanderT = 2 + Math.random() * 4; m.yaw = Math.random() * 6.28; }
+        m.vel.x = Math.cos(m.yaw) * 1.8; m.vel.z = Math.sin(m.yaw) * 1.8;
       }
     } else {
       if (m.fleeT > 0) {           // 受击后朝攻击反方向加速逃跑几秒
@@ -5230,7 +5301,7 @@ function resetGame() {                    // 重置：重新生成世界 + 清�
   ensureChunks(pos.x, pos.z);                  // 先加载周围区块，再按自然地形落脚
   settleSpawn(); pos.copy(SPAWN);                // 与首次初始化一致：settleSpawn 若因被挡挪动 SPAWN，pos 必须跟随（否则重置后停在旧坐标、回不到真正出生点）
   ensureChunks(pos.x, pos.z);                    // settleSpawn 可能把出生点挪进相邻区块 → 按最终位置补载周围区块（幂等，只补缺的）
-  for (const m of mobs) scene.remove(m.group); mobs.length = 0;
+  for (const m of mobs) scene.remove(m.group); mobs.length = 0; clearArrows();
   for (const it of droppedItems) scene.remove(it.mesh); droppedItems.length = 0;
   clearBlockParts();
   clearDyingMobs();   // r195：重置/读档清死亡动画池
@@ -5422,7 +5493,7 @@ function applyPayload(p) {
   if (typeof p.seed === 'number') { setWorldSeed(p.seed); _shCache.clear(); }   // r178：还原世界种子
   if (Array.isArray(p.spawn)) SPAWN.set(p.spawn[0], p.spawn[1], p.spawn[2]);
   // 掉落物与生物：整个世界的状态都要还原
-  for (const m of mobs) scene.remove(m.group); mobs.length = 0;
+  for (const m of mobs) scene.remove(m.group); mobs.length = 0; clearArrows();
   for (const it of droppedItems) scene.remove(it.mesh); droppedItems.length = 0;
   clearBlockParts();
   clearDyingMobs();   // r195：重置/读档清死亡动画池
@@ -6275,7 +6346,7 @@ window.__mc = {
   slotRef: () => slot, selectSlot, addItem, giveItem: addItem, takeCraft, clickSlotArr, itemName,
   leftClickSlot, rightClickSlot, shiftClickSlot, dragStart, dragEnter, dragEnd, gatherStack, dragSlotsRef: () => dragSlots,
   dragTotalRef: () => dragTotal, dragIdRef: () => dragId, dragPickRefRef: () => dragPickRef,
-  fileNameRef: () => lastSaveName, suggestedNameRef: () => suggestedSaveName(), saveSeqRef: () => saveSeq, resetGame, mobsRef: () => mobs, recipe: () => recipe(),
+  fileNameRef: () => lastSaveName, suggestedNameRef: () => suggestedSaveName(), saveSeqRef: () => saveSeq, resetGame, mobsRef: () => mobs, arrowsRef: () => arrows, recipe: () => recipe(),
   creativeRef: () => creative, setCreative: v => setMode(v), setMode,
   dropOne, dropHotbarStack, droppedItemsRef: () => droppedItems, removeItemEntity: it => { const i = droppedItems.indexOf(it); if (i >= 0) { scene.remove(it.mesh); droppedItems.splice(i, 1); } }, spawnItem, spawnItemRef: spawnItem, creativePickEl: () => document.getElementById('creativeInv'),
   setCreativeTab: (t) => { creativeTab = t; renderInv(); }, setCreativeQuery: (q) => { creativeQuery = q; renderInv(); },
@@ -6286,7 +6357,7 @@ window.__mc = {
   mobModelRef: (type) => mobModel(type),
   tempAtRef: (x, z) => tempAt(x, z),
   invOpenRef: () => invOpenFlag, openInv, closeInv,
-  tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子
+  tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, arrowsRef: () => arrows, clearArrows, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子；r204：箭矢钩子
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),
   setHunger: v => { hunger = clamp(v, 0, 20); }, setHealth: v => { health = clamp(v, 0, 20); },
