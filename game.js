@@ -5314,13 +5314,24 @@ function waterRawSet(x, y, z, v, m) {
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) pendingMesh.add(ck(cx + dx, cz + dz));
   scheduleWaterAround(x, y, z);
 }
+// r213：水-岩浆反应（原版 [Obsidian] wiki：流动水触及岩浆源→黑曜石；水触及流动岩浆→圆石）。
+// 两侧共用：水进岩浆格按岩浆 meta 定产物；岩浆进水管按水 meta 定产物。产物格走 waterRawSet 轻量写（脏区块+邻格水调度）。
+function waterLavaReact(x, y, z, incoming) {
+  const tgt = get(x, y, z);
+  if (incoming === 'water' && tgt !== 50) return false;
+  if (incoming === 'lava' && tgt !== WATER) return false;
+  const out = getMeta(x, y, z) === 0 ? 16 : 4;   // 源（meta 0）→ 黑曜石；流动（meta>0）→ 圆石
+  waterRawSet(x, y, z, out, 0);
+  spawnParts(x + 0.5, y + 0.5, z + 0.5, '#c9c9c9', 8, 0.7, 1.1);   // 原版冷却蒸汽感的小颗粒
+  return true;
+}
 function waterUpdate(x, y, z) {
   if (!waterTouched.has(wkey(x, y, z))) return;   // 天然水体不模拟
   if (get(x, y, z) !== WATER) return;
   const lv = getMeta(x, y, z);
   if (lv === 0) {                                   // 水源：水平四邻空气铺 7 级水 + 正下方空气下落；自身不再入队
-    for (const [dx, dz] of WATER_DIR4) if (get(x + dx, y, z + dz) === AIR) waterRawSet(x + dx, y, z + dz, WATER, 7);
-    if (get(x, y - 1, z) === AIR) waterRawSet(x, y - 1, z, WATER, 7);
+    for (const [dx, dz] of WATER_DIR4) { const tid = get(x + dx, y, z + dz); if (tid === AIR) waterRawSet(x + dx, y, z + dz, WATER, 7); else if (tid === 50) waterLavaReact(x + dx, y, z + dz, 'water'); }
+    const below = get(x, y - 1, z); if (below === AIR) waterRawSet(x, y - 1, z, WATER, 7); else if (below === 50) waterLavaReact(x, y - 1, z, 'water');
     return;
   }
   // 流动水：先判存活
@@ -5337,9 +5348,9 @@ function waterUpdate(x, y, z) {
   if (get(x, y - 1, z) === AIR) {   // r190：下落＝向下复制一格（自身保留，原版 copy 语义；旧「整格下移」模型会抽空自身、打断水平补给链）
     waterRawSet(x, y - 1, z, WATER, 7);
     if (get(x, y + 1, z) === WATER) return;   // 水柱中段（上方有水）只向下pour不水平铺（原版下落水不铺张）；水柱收敛由消亡链保证
-  }
+  } else if (get(x, y - 1, z) === 50) waterLavaReact(x, y - 1, z, 'water');   // r213：下落水触及岩浆→反应
   if (get(x, y + 1, z) === WATER && get(x, y - 1, z) === WATER) return;   // r190：柱体/水下（上下皆水）只传导不水平铺张——否则水柱填充满下方后中段会漏铺成「空气中的水幕」
-  if (lv > 1) for (const [dx, dz] of WATER_DIR4) if (get(x + dx, y, z + dz) === AIR) waterRawSet(x + dx, y, z + dz, WATER, lv - 1);
+  if (lv > 1) for (const [dx, dz] of WATER_DIR4) { const tid = get(x + dx, y, z + dz); if (tid === AIR) waterRawSet(x + dx, y, z + dz, WATER, lv - 1); else if (tid === 50) waterLavaReact(x + dx, y, z + dz, 'water'); }
 }
 function updateWater() {
   if (waterActive.size === 0 && waterDirtyChunks.size === 0) return;
@@ -5782,9 +5793,16 @@ gameEl.addEventListener('mousedown', e => {
         if (hit.id === WATER || hit.id === 38 || hit.id === 39 || hit.id === 40) { bx2 = hit.x; by2 = hit.y; bz2 = hit.z; }
         else { bx2 = hit.x - hit.axis[0]; by2 = hit.y - hit.axis[1]; bz2 = hit.z - hit.axis[2]; }
         const cur2 = get(bx2, by2, bz2);
+        const lavaBucket = held.id === 138;
+        // r213：水桶浇岩浆源→黑曜石/流动岩浆→圆石；岩浆桶倒水同理（产物按水 meta）
+        if (!lavaBucket && cur2 === 50) {
+          waterLavaReact(bx2, by2, bz2, 'water');
+          hotbar[slot] = { id: 136, count: 1 }; uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv(); return;
+        }
         if (cur2 !== AIR && cur2 !== WATER && cur2 !== 38 && cur2 !== 39 && cur2 !== 40) return;
         if (bx2 < pos.x + PW && bx2 + 1 > pos.x - PW && by2 < pos.y + PH && by2 + 1 > pos.y && bz2 < pos.z + PW && bz2 + 1 > pos.z - PW) return;
-        setBlock(bx2, by2, bz2, held.id === 137 ? WATER : 50, 0);
+        if (lavaBucket && cur2 === WATER) waterLavaReact(bx2, by2, bz2, 'lava');
+        else setBlock(bx2, by2, bz2, held.id === 137 ? WATER : 50, 0);
         hotbar[slot] = { id: 136, count: 1 };
         uiSound.place(); updateHotbarDOM(); if (invOpenFlag) renderInv();
         return;

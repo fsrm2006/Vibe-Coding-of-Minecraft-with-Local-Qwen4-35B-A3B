@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r212）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r213）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -476,3 +476,10 @@ r212（性能优化第二批：热路径零分配 + 性能回归上限）
 - 零分配热路径：移动基向量 fwd/right 改直接三角展开复用模块临时 Vector3（免每帧 2 Vector3 + 2 Euler）；rayDir()/ray() 复用 _rayV（准星每帧 ray 免 1 Vector3）——每帧堆分配从 5 对象归零，降 GC 停顿。
 - PERF bench 加回归上限（capMs 参数）：idle≤6 / mobs30≤10 / items80≤10 / rain+parts≤10 ms/frame（本地实测 3.36/3.16/4.92/3.54，余量×3 只拦数量级回退）。
 - 回归：PERF=1 smoke PASS + smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r212。
+
+r213（水-岩浆反应：原版黑曜石/圆石生成入原版）
+- 原版考据（[minecraft.wiki/Obsidian](https://minecraft.wiki/w/Obsidian)：流动水触及岩浆源→黑曜石）：水进岩浆格按岩浆 meta 定产物（源→黑曜石 16、流动→圆石 4）；岩浆进水管同理按水 meta（waterLavaReact 共用，game.js waterUpdate 前）。
+- 接入点：waterUpdate 四处写入分支（水源水平/下落、流动水平/下落）目标格为岩浆时改走反应；水桶/岩浆桶右键浇对方液体同样反应（tryPlace 桶分支）。
+- 反应产物走 waterRawSet 轻量写（脏区块+邻格水调度）+ 冷却蒸汽颗粒。
+- 测试治理：r207 液体豁免断言的岩浆/TNT 挪到水源 7 格流距外（tx-6/tx-5），避免新反应把豁免岩浆合法转成黑曜石干扰断言；新增 r213 断言（源→16、流动→4）。
+- 回归：smoke PASS（fps 62，r207/r213 断言绿）+ probe ALL EDGE OK + probe-ui OK；构建号 r213。

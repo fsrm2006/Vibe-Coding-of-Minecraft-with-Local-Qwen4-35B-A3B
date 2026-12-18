@@ -4072,11 +4072,13 @@ if (process.env.FUZZ === '1') {
     // 液体豁免：水/岩浆格不被爆炸消除（原版水下 TNT 不炸出海窟）
     const wx2 = tx + 2, wz2 = tz;
     const wy2 = mc.surfaceHeightRef(wx2, wz2);
-    mc.setBlock(wx2, wy2, wz2, 11, 0); mc.setBlock(tx, wy2, tz - 2, 50, 0);
-    mc.tntPrimeRef(tx, wy2, tz - 1);
+    // r213 后水-岩浆会反应：岩浆/ TNT 挪到水源 7 格流距之外（tx-6/tx-5），避免水铺到岩浆格触发反应干扰豁免断言
+    mc.setBlock(wx2, wy2, wz2, 11, 0); mc.setBlock(tx - 6, wy2, tz, 50, 0);
+    mc.setBlock(tx - 5, wy2, tz, 69, 0);
+    mc.tntPrimeRef(tx - 5, wy2, tz);
     for (let i = 0; i < 500 && mc.primedTntCountRef() > 0; i++) pump(1);
     if (mc.get(wx2, wy2, wz2) !== 11) throw new Error('r207：水被爆炸炸掉（id=' + mc.get(wx2, wy2, wz2) + '）');
-    if (mc.get(tx, wy2, tz - 2) !== 50) throw new Error('r207：岩浆被爆炸炸掉（id=' + mc.get(tx, wy2, tz - 2) + '）');
+    if (mc.get(tx - 6, wy2, tz) !== 50) throw new Error('r207：岩浆被爆炸炸掉（id=' + mc.get(tx - 6, wy2, tz) + '）');
     // 骨粉：作物催熟
     const bx3 = Math.floor(px) + 3, bz3 = Math.floor(pz) - 4;
     const by3 = mc.surfaceHeightRef(bx3, bz3);
@@ -4159,6 +4161,23 @@ if (process.env.FUZZ === '1') {
     pump(30);
     if (mc.pos.x < x0 + 0.3) throw new Error('r210：玩家未被水流推动：dx=' + (mc.pos.x - x0).toFixed(2));
     console.log('ASSERT r210: 水流推动玩家顺流漂移 ✓');
+  }
+
+  // ---- r213：水-岩浆反应（原版：水触岩浆源→黑曜石 16；水触流动岩浆→圆石 4） ----
+  {
+    let tx = Math.floor(px) + 46, tz = Math.floor(pz) + 46;
+    const ty = mc.surfaceHeightRef(tx, tz) + 1;
+    for (let i = -2; i <= 8; i++) { mc.setBlock(tx + i, ty - 1, tz, 1, 0); mc.setBlock(tx + i, ty, tz, 0, 0); mc.setBlock(tx + i, ty + 1, tz, 0, 0); }
+    mc.setBlock(tx + 2, ty, tz, 50, 0);                       // 岩浆源
+    mc.setBlock(tx + 4, ty, tz, 50, 1);                       // 流动岩浆（meta 1）
+    mc.setBlock(tx, ty, tz, mc.WATER, 0);                     // 水源：水平铺到 +2 触发源反应
+    mc.setBlock(tx + 6, ty, tz, mc.WATER, 0);                 // 水源：铺到 +4 触发流动反应
+    for (let i = 0; i < 400 && mc.get(tx + 2, ty, tz) !== 16; i++) pump(1);
+    if (mc.get(tx + 2, ty, tz) !== 16) throw new Error('r213：水触岩浆源未生成黑曜石：id=' + mc.get(tx + 2, ty, tz));
+    for (let i = 0; i < 400 && mc.get(tx + 4, ty, tz) !== 4; i++) pump(1);
+    if (mc.get(tx + 4, ty, tz) !== 4) throw new Error('r213：水触流动岩浆未生成圆石：id=' + mc.get(tx + 4, ty, tz));
+    for (let i = -2; i <= 8; i++) { mc.setBlock(tx + i, ty - 1, tz, 0, 0); mc.setBlock(tx + i, ty, tz, 0, 0); }
+    console.log('ASSERT r213: 水-岩浆反应（源→黑曜石 / 流动→圆石） ✓');
   }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
