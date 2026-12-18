@@ -2886,6 +2886,7 @@ function update(dt) {
   const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   const mz = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS ? 1 : 0);
   inWater = playerCellWater();   // 模块级：供 collideAxis 跨步判定使用
+  if (inWater) waterFlowPush(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z), vel, dt, 8);   // r210：原版水流推动玩家
 
   let dirx = fwd.x * mz + right.x * mx, dirz = fwd.z * mz + right.z * mx;
   const dl = Math.hypot(dirx, dirz); if (dl > 1) { dirx /= dl; dirz /= dl; }
@@ -3600,6 +3601,7 @@ function updateMobs(dt) {
         if (m.fireDmg >= 1) { m.fireDmg -= 1; m.hp -= 1; if (m.hp <= 0) { startMobDeath(m); continue; } }
       }
     }
+    if (get(Math.floor(m.pos.x), Math.floor(m.pos.y), Math.floor(m.pos.z)) === WATER) waterFlowPush(Math.floor(m.pos.x), Math.floor(m.pos.y), Math.floor(m.pos.z), m.vel, dt, 6);   // r210：原版水流推动生物（弱于玩家）
     m.vel.y = Math.max(m.vel.y - 24 * dt, -30);
     const h = MOB_SIZE[m.type].h, w = MOB_SIZE[m.type].w;
     const steps = Math.max(1, Math.ceil(Math.hypot(m.vel.x, m.vel.z) * dt / 0.4));
@@ -4927,6 +4929,11 @@ function tryPlace() {
     m = wz === -1 ? 0 : wx === 1 ? 1 : wz === 1 ? 2 : 3;
     if (!isSolid(get(tx + wx, ty, tz + wz))) return;   // 墙侧必须有实体方块支撑（原版）
   }
+  if (BLOCKS[s.id] && BLOCKS[s.id].shape === 'slab' && sneak) m |= 8;   // r210：潜行放上半天半砖（原版摆放行为）
+  if (s.id === 28) {   // r210：橡木楼梯朝向随摆放——抬高侧朝视线方向、开口侧朝玩家（原版）
+    const fx2 = -Math.sin(yaw), fz2 = -Math.cos(yaw);
+    m = fx2 > 0.5 ? 1 : fx2 < -0.5 ? 3 : fz2 > 0.5 ? 0 : 2;
+  }
   if (s.id === 26) {                       // 橡木门：原版 1×2 竖直，朝向随摆放角度
     const curAbove = get(tx, ty + 1, tz);
     if (curAbove !== AIR && curAbove !== WATER) return;
@@ -5256,6 +5263,20 @@ function scheduleWaterAround(x, y, z) {
 }
 const WATER_DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const WATER_DIR6 = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];   // r209：邻格更新六向
+// r210：原版水流推动——流动水（meta>0）朝流势方向推实体（流源=meta 更高一级的邻格，推的方向背离它）；
+// 上方水柱等级不低于本格时视为落水柱，改向下推。strength 为加速度（玩家 8、生物 6，手感调校）
+function waterFlowPush(px, py, pz, vel, dt, strength) {
+  const L = getMeta(px, py, pz);
+  if (L <= 0) return;
+  if (get(px, py + 1, pz) === WATER && getMeta(px, py + 1, pz) >= L) { vel.y = Math.max(vel.y - strength * 2 * dt, -6); return; }
+  let sx = 0, sz = 0, bestLv = L;
+  for (const d of WATER_DIR6) {
+    if (d[1] !== 0) continue;
+    const lv = getMeta(px + d[0], py, pz + d[2]);
+    if (lv > bestLv) { bestLv = lv; sx = -d[0]; sz = -d[2]; }
+  }
+  if (sx || sz) { vel.x += sx * strength * dt; vel.z += sz * strength * dt; }
+}
 // 水体批量变化走轻量写：不逐格同步 relight（relightBox 是全列扫描，爆发期逐格跑必顿卡——性能红线），
 // 改为把受影响区块记入脏集，每帧最多处理 1 个区块的重照；网格脏集并入 pendingMesh（本身逐帧限流）。
 const waterDirtyChunks = new Set();

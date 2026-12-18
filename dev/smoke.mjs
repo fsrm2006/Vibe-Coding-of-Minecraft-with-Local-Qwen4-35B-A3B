@@ -4138,6 +4138,29 @@ if (process.env.FUZZ === '1') {
     console.log('ASSERT r209: 流动水 水平7格衰减 + 下落重置 + 湖岸挖掘灌入 ✓');
   }
 
+  // ---- r210：原版水流推动（流动水朝流势方向推玩家） ----
+  {
+    let sx = Math.floor(px) + 30, sz = Math.floor(pz) + 30;
+    let sy = mc.surfaceHeightRef(sx, sz) + 1;
+    for (let tryW = 0; tryW < 6; tryW++) {
+      let wet = false;
+      for (let dx = -8; dx <= 8 && !wet; dx++) for (let dz = -8; dz <= 8 && !wet; dz++) for (let dy = 0; dy <= 3 && !wet; dy++)
+        if (mc.get(sx + dx, sy + dy, sz + dz) === 11) wet = true;
+      if (!wet) break;
+      sx += 17; sy = mc.surfaceHeightRef(sx, sz) + 1;
+    }
+    for (let i = -1; i <= 6; i++) mc.setBlock(sx + i, sy - 1, sz, 1, 0);
+    for (let i = -1; i <= 6; i++) { mc.setBlock(sx + i, sy, sz, 0, 0); mc.setBlock(sx + i, sy + 1, sz, 0, 0); }
+    mc.setBlock(sx, sy, sz, mc.WATER, 0);
+    for (let i = 0; i < 400 && mc.get(sx + 3, sy, sz) !== mc.WATER; i++) pump(1);   // 先让水铺到第 3 格
+    const x0 = sx + 2.5;
+    mc.pos.set(x0, sy + 0.2, sz + 0.5); mc.vel.set(0, 0, 0);
+    mc.keys.Space = false; mc.keys.KeyW = false; mc.keys.KeyA = false; mc.keys.KeyS = false; mc.keys.KeyD = false;
+    pump(30);
+    if (mc.pos.x < x0 + 0.3) throw new Error('r210：玩家未被水流推动：dx=' + (mc.pos.x - x0).toFixed(2));
+    console.log('ASSERT r210: 水流推动玩家顺流漂移 ✓');
+  }
+
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
   const bench = (label, n, setup) => {
