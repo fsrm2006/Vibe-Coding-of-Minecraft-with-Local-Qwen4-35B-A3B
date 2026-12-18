@@ -3151,6 +3151,7 @@ function updateArrows(dt) {
 }
 function clearArrows() { for (const a of arrows) { a.mesh.visible = false; arrowPool.push(a.mesh); } arrows.length = 0; }
 const MOB_SIZE = { pig: { w: 0.58, h: 1.4, cy: 0.78 }, cow: { w: 0.62, h: 1.6, cy: 0.95 }, sheep: { w: 0.55, h: 1.5, cy: 0.85 }, chicken: { w: 0.3, h: 0.7, cy: 0.45 }, zombie: { w: 0.3, h: 1.9, cy: 1.0 }, creeper: { w: 0.4, h: 1.7, cy: 0.85 }, skeleton: { w: 0.3, h: 1.99, cy: 1.05 }, spider: { w: 0.7, h: 0.9, cy: 0.45 } };
+const mSz = m => { const b = MOB_SIZE[m.type] || { w: 0.4, h: 1.5, cy: 0.8 }; return m.baby ? { w: b.w * 0.6, h: b.h * 0.6, cy: b.cy * 0.6 } : b; };   // r215 繁殖：幼体碰撞盒 0.6 倍
 const MOB_SCALE = { pig: 1.3, cow: 1.25, sheep: 1.3, spider: 1.2 };   // 动物模型放大到原版体型（鸡不变）；蜘蛛宽而扁
 // 生物皮肤：64×64 分区贴图，头 / 躯干 / 四肢各占独立区块，逐部件单独 UV，不拉伸
 const MOB_SKINS = {};
@@ -3377,6 +3378,11 @@ function spawnMob(type, x, y, z) {
     hp: MOB_HP[type] ?? 10, wanderT: 0, hitCd: 0, atkCd: 0, flashT: 0, fleeT: 0, group: g };   // r169 bugfix：atkCd 与 hitCd 分离（原僵尸攻击复用 hitCd=1.2，导致玩家 1.2s 内无法反击）
   scene.add(m.group); mobs.push(m); return m;
 }
+function makeBaby(m) {   // r215 繁殖：幼体 = 0.55 倍模型 + 成长计时（原版 20 分钟，此处 10 分钟）；喂小麦右键加速
+  m.baby = true; m.growT = 600;
+  const sc = (MOB_SCALE[m.type] || 1) * 0.55;
+  if (m.group && m.group.scale && m.group.scale.setScalar) m.group.scale.setScalar(sc);
+}
 function removeMob(m) {
   scene.remove(m.group);
   const i = mobs.indexOf(m); if (i >= 0) mobs.splice(i, 1);
@@ -3543,6 +3549,8 @@ function updateMobs(dt) {
   }
   for (const m of mobs) {
     m.hitCd -= dt; m.atkCd = (m.atkCd || 0) - dt; m.kbT = (m.kbT || 0) - dt; m.wanderT -= dt; m.flashT -= dt; m.fleeT -= dt; m.aggro = (m.aggro || 0) - dt; m.roofT = (m.roofT || 0) - dt;
+    m.love = (m.love || 0) - dt; m.breedCd = (m.breedCd || 0) - dt;   // r215 繁殖：求爱窗口与 breeding 冷却
+    if (m.baby) { m.growT = (m.growT || 0) - dt; if (m.growT <= 0) { m.baby = false; const sc = MOB_SCALE[m.type] || 1; if (m.group && m.group.scale && m.group.scale.setScalar) m.group.scale.setScalar(sc); } }
     if (m.flashT <= 0 && m.flashT > -dt * 2) mobTint(m, false);
     if (m.kbT > 0) { m.vel.x *= 0.9; m.vel.z *= 0.9; }          // r175：击退窗口内 AI 不接管速度，冲量按摩擦衰减
     else if (m.type === 'zombie') {
@@ -3597,8 +3605,26 @@ function updateMobs(dt) {
         m.vel.x = Math.cos(m.yaw) * 1.8; m.vel.z = Math.sin(m.yaw) * 1.8;
       }
     } else {
+      // r215 繁殖（原版式）：手持小麦 8 格内吸引跟随；求爱模式找同类近身繁殖；幼体计时长大
+      const heldB = hotbar[slot];
+      const lure = heldB && heldB.id === 130 && m.pos.distanceTo(pos) < 8;
       if (m.fleeT > 0) {           // 受击后朝攻击反方向加速逃跑几秒
         m.vel.x = Math.cos(m.yaw) * 3.6; m.vel.z = Math.sin(m.yaw) * 3.6;
+      } else if ((m.love || 0) > 0 && !m.baby) {
+        const partner = mobs.find(o => o !== m && o.type === m.type && !o.baby && (o.love || 0) > 0 && o.pos.distanceTo(m.pos) < 4);
+        if (partner && partner.pos.distanceTo(m.pos) < 2 && (m.breedCd || 0) <= 0 && (partner.breedCd || 0) <= 0) {
+          const bx = (m.pos.x + partner.pos.x) / 2, bz = (m.pos.z + partner.pos.z) / 2;
+          m.love = 0; partner.love = 0; m.breedCd = 60; partner.breedCd = 60;
+          makeBaby(spawnMob(m.type, bx, m.pos.y, bz));
+          spawnParts(bx, m.pos.y + 1.2, bz, 0xff88bb, 6, 0.5, 1.2);   // 爱心粒子（粉色）
+          uiSound.click();
+        } else {
+          if (m.wanderT <= 0) { m.wanderT = 1 + Math.random() * 2; m.yaw = Math.random() * 6.28; }   // 无对象：随机游荡找对象
+          m.vel.x = Math.cos(m.yaw) * 2.2; m.vel.z = Math.sin(m.yaw) * 2.2;
+        }
+      } else if (lure) {
+        m.yaw = Math.atan2(pos.z - m.pos.z, pos.x - m.pos.x);   // 手持小麦：靠近玩家
+        if (m.pos.distanceTo(pos) > 2.2) { m.vel.x = Math.cos(m.yaw) * 2.0; m.vel.z = Math.sin(m.yaw) * 2.0; } else { m.vel.x *= 0.8; m.vel.z *= 0.8; }
       } else {
         if (m.wanderT <= 0) { m.wanderT = 2 + Math.random() * 4; m.yaw = Math.random() * 6.28; }
         m.vel.x = Math.cos(m.yaw) * 1.8; m.vel.z = Math.sin(m.yaw) * 1.8;
@@ -3628,7 +3654,7 @@ function updateMobs(dt) {
     }
     if (get(Math.floor(m.pos.x), Math.floor(m.pos.y), Math.floor(m.pos.z)) === WATER) waterFlowPush(Math.floor(m.pos.x), Math.floor(m.pos.y), Math.floor(m.pos.z), m.vel, dt, 6);   // r210：原版水流推动生物（弱于玩家）
     m.vel.y = Math.max(m.vel.y - 24 * dt, -30);
-    const h = MOB_SIZE[m.type].h, w = MOB_SIZE[m.type].w;
+    const ms = mSz(m), h = ms.h, w = ms.w;
     const steps = Math.max(1, Math.ceil(Math.hypot(m.vel.x, m.vel.z) * dt / 0.4));
     const px0 = m.pos.x, pz0 = m.pos.z, vx0 = m.vel.x, vz0 = m.vel.z;   // r191：记录步进前位置/速度，检测「撞墙原地卡死」
     for (let i = 0; i < steps; i++) {
@@ -3679,7 +3705,7 @@ function collideMob(m, axis, w, h, prev) {
 function raycastMob(origin, dir, maxDist) {
   let best = null, bestT = Infinity;
   for (const m of mobs) {
-    const cx = m.pos.x, cy = m.pos.y + MOB_SIZE[m.type].cy, cz = m.pos.z;
+  const cx = m.pos.x, cy = m.pos.y + mSz(m).cy, cz = m.pos.z;
     const vx = cx - origin.x, vy = cy - origin.y, vz = cz - origin.z;
     const t = vx * dir.x + vy * dir.y + vz * dir.z;
     if (t < 0 || t > maxDist) continue;
@@ -3738,6 +3764,19 @@ function tryShearMob() {
   shearedCount++;   // 统计：累计剪毛次数（成就「羊毛商人」）
   if (!creative && wearTool(held, 1)) { hotbar[slot] = null; updateHotbarDOM(); refreshInvUI(); }
   uiSound.click(); blip(520, 0.09, 'triangle', 0.045, 320);
+  return true;
+}
+// r215 繁殖：手持小麦右键被动动物 → 求爱模式（爱心粒子）；右键幼体 → 成长加速 10%；消耗 1 小麦
+function tryBreedMob() {
+  const held = hotbar[slot];
+  if (!held || held.id !== 130) return false;
+  const mob = raycastMob(camera.position, rayDir(), 4.5);
+  if (!mob || mob.pos.distanceTo(camera.position) > 4.5) return false;
+  if (mob.baby) mob.growT = Math.max(0, (mob.growT || 0) - 60);
+  else { if ((mob.breedCd || 0) > 0 || (mob.love || 0) > 0) return false; mob.love = 12; }
+  spawnParts(mob.pos.x, mob.pos.y + 1.1, mob.pos.z, 0xff88bb, 4, 0.4, 1.1);
+  held.count--; if (held.count <= 0) hotbar[slot] = null;
+  updateHotbarDOM(); refreshInvUI(); uiSound.click();
   return true;
 }
 
@@ -5574,7 +5613,7 @@ async function saveGame() {
       hotbar: stacksToPairs(hotbar), main: stacksToPairs(mainInv), cursor: cursor ? (cursor.dur !== undefined ? [cursor.id, cursor.count, cursor.dur] : [cursor.id, cursor.count]) : null,
       health, hunger, oxygen,
       items: droppedItems.map(it => [it.id, it.count, it.pos.x, it.pos.y, it.pos.z, it.vel.x, it.vel.y, it.vel.z, it.age]),
-      mobs: mobs.map(m => [m.type, m.pos.x, m.pos.y, m.pos.z, m.hp]),
+      mobs: mobs.map(m => [m.type, m.pos.x, m.pos.y, m.pos.z, m.hp, m.baby ? 1 : 0, m.growT || 0]),   // r215：幼体标记与成长计时入档
       furnaces: [...furnaces.entries()].map(([k, f]) => [k, stacksToPairs([f.in])[0], stacksToPairs([f.fuel])[0], stacksToPairs([f.out])[0], f.burn, f.cook]),
       chests: [...chests.entries()].map(([k, arr]) => [k, stacksToPairs(arr)]),
       workbenches: [...workbenches.entries()].map(([k, arr]) => [k, stacksToPairs(arr)]),
@@ -5747,7 +5786,7 @@ function applyPayload(p) {
   }
   if (Array.isArray(p.mobs)) for (const a of p.mobs) {
     const m = spawnMob(a[0], a[1], a[2], a[3]);
-    if (m) m.hp = a[4] ?? 10;
+    if (m) { m.hp = a[4] ?? 10; if (a[5]) makeBaby(m), m.growT = a[6] || 600; }   // r215：旧档五元组读回即成年
   }
   // ver 6：熔炉 / 箱子 / 工作台内容与穿戴装备还原
   furnaces.clear(); chests.clear(); workbenches.clear();
@@ -5825,6 +5864,7 @@ gameEl.addEventListener('mousedown', e => {
     const held = hotbar[slot];
     if (held && ITEMS[held.id] && ITEMS[held.id].food) { eatSelected(); return; }   // 手持食物：右键吃
     if (tryShearMob()) return;                                  // 手持剪刀右键羊：剪羊毛
+    if (tryBreedMob()) return;                                  // r215 手持小麦右键被动动物：求爱/幼体加速
     const hit = ray();
     if (hit && hit.id === 26 && toggleDoorAt(hit.x, hit.y, hit.z)) return;
     if (hit && hit.id === 31) { openWorkbench(hit.x, hit.y, hit.z); return; }   // 右键打开工作台

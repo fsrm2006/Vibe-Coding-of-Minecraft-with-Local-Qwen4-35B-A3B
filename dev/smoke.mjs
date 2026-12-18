@@ -4201,6 +4201,24 @@ if (process.env.FUZZ === '1') {
     for (let i = -2; i <= 6; i++) { mc.setBlock(tx + i, ty - 1, tz, 0, 0); mc.setBlock(tx + i, ty, tz, 0, 0); mc.setBlock(tx + i, ty + 1, tz, 0, 0); mc.setBlock(tx + i, ty + 3, tz, 0, 0); }
     console.log('ASSERT r214: 岩浆流动（流距 3 格/级 6/断源消亡/下落 copy） ✓');
   }
+  // r215 繁殖：求爱模式两头牛近身产幼体；幼体计时长大；父母 breeding 冷却
+  {
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+    const bx = Math.floor(px) + 3, bz = Math.floor(pz);
+    const gy = mc.surfaceHeightRef(bx, bz);
+    const c1 = mc.spawnMob('cow', bx + 0.5, gy + 1, bz + 0.5);
+    const c2 = mc.spawnMob('cow', bx + 2.0, gy + 1, bz + 0.5);
+    c1.love = 12; c2.love = 12;
+    for (let i = 0; i < 60 && !mc.mobsRef().some(m => m.baby); i++) pump(1);
+    const baby = mc.mobsRef().find(m => m.baby);
+    if (!baby) throw new Error('r215：求爱牛未产幼体（mobs=' + mc.mobsRef().length + '）');
+    if (!(baby.growT > 0)) throw new Error('r215：幼体无成长计时');
+    baby.growT = 0.05; pump(6);
+    if (baby.baby) throw new Error('r215：幼体计时未长大');
+    if (!(c1.breedCd > 0) || !(c2.breedCd > 0)) throw new Error('r215：父母繁殖后无 breeding 冷却');
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+    console.log('ASSERT r215：牛繁殖（求爱近身产幼体/成长计时/breeding 冷却） ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

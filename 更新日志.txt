@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r214）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r215）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -489,3 +489,9 @@ r214（流动岩浆：原版 Lava 考据 + 雷击时序修复）
 - game.js 岩浆系统：lavaActive/lavaOrder/lavaTouched/lavaClock 队列（FIFO+每帧预算 200 格/步、1.5s 步进）；lavaRawSet 写入+脏区块+scheduleLavaAround 入队；lavaUpdate：源铺水平 6 级与下落 copy 7 级、支撑判定（上方岩浆或邻格供给级更高，源按 8 计）、断源消亡、流动 lv-2 至 2 停；setBlock 钩子把玩家/生物改动入队；loop 每帧 updateLava(dt)。
 - 自引 bug 修复：支撑判定首版用源 meta 0 比较导致流动级立即消亡（流距 0）→ 供给级 supVal(源=8)；r202 flake 根因=进雨帧 lightningT 初值 0 立即雷击伤生物 → setWeather 进雨/雷暴后 8~23s 才落第一道闪电（原版语义）。
 - 断言：smoke r214 块（流距 3 格/级 6/断源消亡/下落 copy）；回归 smoke PASS（fps 62，r202/r214 绿）+ probe ALL EDGE OK + probe-ui OK；构建号 r214。
+
+r215（动物繁殖：原版式 breeding 链）
+- 原版考据（[minecraft.wiki/Breeding](https://minecraft.wiki/w/Breeding)、[mcmod](https://www.mcmod.cn/item/000948.html)）：手持小麦吸引牛/猪/羊/鸡跟随；喂成年个体进求爱模式；两头求爱同类近身产幼体；幼体成年后才有繁殖能力；喂幼体加速成长。
+- game.js：mSz 幼体碰撞盒 0.6 倍（碰撞/raycastMob 中心）；makeBaby（0.55 倍模型 + growT 600s，原版 20 分钟折半）；updateMobs 被动分支加 love/breedCd 计时、求爱找对象（4 格内搜索、2 格内产仔+粉色爱心粒子+60s breeding 冷却）、手持小麦 8 格吸引跟随；tryBreedMob 右键被动动物（成年→love 12s、幼体→growT-60、消耗 1 小麦）接入右键链。
+- 存档：mobs 元组扩七元（baby 标记+growT），旧档五元组读回即成年；幼体成长/冷却随存档保存。
+- 断言：smoke r215 块（求爱近身产幼体/成长计时/breeding 冷却）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r215。
