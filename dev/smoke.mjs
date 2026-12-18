@@ -3882,6 +3882,52 @@ async function run() {
   if (cnt < 5) throw new Error('r201：光标物品未回背包：count=' + cnt);
   console.log('ASSERT r201 cursor return: 关背包光标物品回背包 ✓');
 }
+// ---- r202：战斗原版化（苦力怕爆炸 / 蜘蛛白天中立+受击激怒 / 亡灵暴晒着火） ----
+{
+  mc.setCreative(false); mc.setFly(false);
+  mc.setDayTicks(6000);                                   // 正午
+  mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+  const px = mc.pos.x, py = mc.pos.y, pz = mc.pos.z;
+  // 1) 苦力怕爆炸：脚边出生 → 引信 1.5s 后爆 → 脚下地面被炸掉 + 苦力怕消失 + 玩家掉血
+  const hp0 = mc.healthRef();
+  mc.spawnMob('creeper', px + 1.2, py, pz);
+  const cm = mc.mobsRef()[mc.mobsRef().length - 1];
+  const cx = Math.floor(cm.pos.x), cz = Math.floor(cm.pos.z);
+  let ex = false;
+  for (let i = 0; i < 300 && !ex; i++) { pump(1); if (!mc.mobsRef().includes(cm)) ex = true; }
+  if (!ex) throw new Error('r202：苦力怕未爆炸');
+  if (mc.get(cx, Math.floor(py) - 1, cz) !== 0) throw new Error('r202：苦力怕爆炸未炸掉脚下地面');
+  if (mc.healthRef() >= hp0) throw new Error('r202：苦力怕爆炸未对玩家造成伤害');
+  // 2) 蜘蛛白天中立：3 格外出生泵 3 秒，不接近不攻击
+  mc.setHealth(20);
+  mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+  mc.pos.set(px + 0.5, py, pz + 0.5); mc.vel.set(0, 0, 0); pump(1);
+  mc.spawnMob('spider', px + 3, py, pz + 0.5);
+  const sm = mc.mobsRef()[mc.mobsRef().length - 1];
+  const hp1 = mc.healthRef(), d0 = sm.pos.distanceTo(mc.pos);
+  pump(180);
+  if (mc.healthRef() < hp1) throw new Error('r202：蜘蛛白天攻击玩家（应中立）');
+  if (sm.pos.distanceTo(mc.pos) < d0 - 1.5) throw new Error('r202：蜘蛛白天追击玩家（应中立）');
+  // 3) 蜘蛛受击激怒：被打后 aggro 置位（夜晚/白天都追）
+  mc.attackMob(sm); pump(1);
+  if (!(sm.aggro > 0)) throw new Error('r202：蜘蛛受击未激怒');
+  // 4) 亡灵暴晒着火：正午露天僵尸持续掉血；下雨浇灭
+  mc.setDayTicks(6000); mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+  mc.setHealth(20);
+  const gh = mc.surfaceHeightRef(Math.floor(px) + 6, Math.floor(pz));
+  mc.spawnMob('zombie', px + 6.5, gh + 1, pz + 0.5);
+  const zm2 = mc.mobsRef()[mc.mobsRef().length - 1];
+  const hpz = zm2.hp;
+  pump(150);                                              // ≈2.4s：燃烧应跳伤 ≥1 点
+  if (zm2.hp >= hpz) throw new Error('r202：僵尸暴晒未受燃烧伤害');
+  mc.setWeather('rain'); pump(30);
+  const hpR = zm2.hp; pump(120);
+  if (zm2.hp < hpR) throw new Error('r202：雨天燃烧未浇灭');
+  mc.setWeather('clear');
+  mc.mobsRef().slice().forEach(m => mc.removeMob(m));
+  mc.setDayTicks(6000);
+  console.log('ASSERT r202 combat: 苦力怕爆炸毁地形+伤害 / 蜘蛛白天中立+受击激怒 / 亡灵暴晒着火+雨灭 ✓');
+}
 
 // ---- r190 bug 检测机制：种子化随机压力测试（随机放置/破坏含水/梯子/火把 + 随机传送 + 泵帧），断言不变量 ----
 if (process.env.FUZZ === '1') {

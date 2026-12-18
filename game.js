@@ -3321,17 +3321,35 @@ function mobSpawnTick() {
     }
   }
   if (!night) for (const m of mobs.filter(m => m.type === 'zombie' && m.pos.distanceTo(pos) > 40)) removeMob(m);
-  if (!night && !creative) for (const m of [...mobs]) {   // r169：白天不死生物（僵尸/小白）暴露在阳光下燃烧（原版机制），有屋顶则不燃；创造模式不触发（保持沙盒可控）
-    if (m.type !== 'zombie' && m.type !== 'skeleton') continue;
-    let roof = false;
-    const bx = Math.floor(m.pos.x), bz = Math.floor(m.pos.z);
-    for (let y = Math.floor(m.pos.y) + 1; y < H; y++) if (isSolid(get(bx, y, bz))) { roof = true; break; }
-    if (!roof) { m.hp -= 3; m.flashT = 0.4; mobTint(m, true); if (m.hp <= 0) { dropMobLoot(m); removeMob(m); } }
-  }
+  // r202：r169 的「白天露天 -3hp/tick」旧机制已被 updateMobs 的燃烧系统（fire 计时+雨浇灭+粒子）取代，删除避免双重扣血
   // 流式世界：离玩家太远的生物（可能已经走到卸载掉的区块里）直接移除，避免在「空气」中下沉
   for (const m of mobs.filter(m => m.pos.distanceTo(pos) > 72)) removeMob(m);
 }
 let mobSpawnT = 0;
+// r202 原版化：苦力怕爆炸——半径内方块破坏（基岩豁免）+ 30% 概率掉物 + 玩家距离衰减伤害 + 烟/火粒子
+function creeperExplode(m) {
+  const cx = Math.floor(m.pos.x), cy = Math.floor(m.pos.y), cz = Math.floor(m.pos.z);
+  const R = 2.6;
+  for (let x = cx - 3; x <= cx + 3; x++) for (let y = cy - 2; y <= cy + 2; y++) for (let z = cz - 3; z <= cz + 3; z++) {
+    const id = get(x, y, z);
+    if (id === 0 || id === 12) continue;   // 空气/基岩豁免
+    if (Math.hypot(x - m.pos.x, y - m.pos.y, z - m.pos.z) > R) continue;
+    setBlock(x, y, z, 0);
+    if (Math.random() < 0.3) spawnItem(id, 1, x + 0.5, y + 0.5, z + 0.5);
+  }
+  touch(cx, cy, cz, 9);                    // 一次性重光照+网格队列（逐块 touch 会卡）
+  const pd = Math.hypot(pos.x - m.pos.x, pos.y - m.pos.y, pos.z - m.pos.z);
+  if (pd < 4.5) { damagePlayer(Math.max(1, Math.ceil(9 * (1 - pd / 4.5))), '被苦力怕炸死'); knockPlayerAway(m.pos.x, m.pos.z); }
+  for (const om of [...mobs]) {
+    if (om === m) continue;
+    const od = om.pos.distanceTo(m.pos);
+    if (od < 3.5) { om.hp -= Math.ceil(6 * (1 - od / 3.5)); if (om.hp <= 0) startMobDeath(om); }
+  }
+  spawnParts(m.pos.x, m.pos.y + 0.5, m.pos.z, 0xdddddd, 26, 2.4, 3.5);   // 烟
+  spawnParts(m.pos.x, m.pos.y + 0.5, m.pos.z, 0xffa030, 14, 1.6, 4.0);   // 火
+  removeMob(m);
+}
+
 function updateMobs(dt) {
   mobSpawnT += dt;
   if (mobSpawnT > 2) { mobSpawnT = 0; mobSpawnTick(); }
@@ -3339,7 +3357,7 @@ function updateMobs(dt) {
     if (!chunkOf(Math.floor(m.pos.x), Math.floor(m.pos.z))) removeMob(m);
   }
   for (const m of mobs) {
-    m.hitCd -= dt; m.atkCd = (m.atkCd || 0) - dt; m.kbT = (m.kbT || 0) - dt; m.wanderT -= dt; m.flashT -= dt; m.fleeT -= dt;
+    m.hitCd -= dt; m.atkCd = (m.atkCd || 0) - dt; m.kbT = (m.kbT || 0) - dt; m.wanderT -= dt; m.flashT -= dt; m.fleeT -= dt; m.aggro = (m.aggro || 0) - dt;
     if (m.flashT <= 0 && m.flashT > -dt * 2) mobTint(m, false);
     if (m.kbT > 0) { m.vel.x *= 0.9; m.vel.z *= 0.9; }          // r175：击退窗口内 AI 不接管速度，冲量按摩擦衰减
     else if (m.type === 'zombie') {
@@ -3350,12 +3368,48 @@ function updateMobs(dt) {
       if (d < 1.5 && m.atkCd <= 0 && !creative) {
         if (damagePlayer(2, '被僵尸攻击')) { m.atkCd = 1.2; knockPlayerAway(m.pos.x, m.pos.z); }   // r169 bugfix：攻击冷却走 atkCd，不再锁玩家反击（hitCd 仅受击无敌帧）
       }
+    } else if (m.type === 'creeper') {
+      // r202 原版化：苦力怕贴近玩家点燃引信（闪白膨胀感由 fuse 计时表达），1.5s 爆炸毁地形+范围伤害；玩家逃离开引信缓熄
+      const dx = pos.x - m.pos.x, dz = pos.z - m.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 16) { m.yaw = Math.atan2(dz, dx); m.vel.x = Math.cos(m.yaw) * 2.6; m.vel.z = Math.sin(m.yaw) * 2.6; }
+      else { m.vel.x *= 0.8; m.vel.z *= 0.8; }
+      if (d < 2.2) { m.fuse = (m.fuse || 0) + dt; if (m.fuse >= 1.5) { creeperExplode(m); continue; } }
+      else if (m.fuse > 0) m.fuse = Math.max(0, m.fuse - dt * 2);
+    } else if (m.type === 'spider') {
+      // r202 原版化：蜘蛛白天中立（被打才激怒 aggro），夜晚追击+近战
+      const dx = pos.x - m.pos.x, dz = pos.z - m.pos.z;
+      const d = Math.hypot(dx, dz);
+      if ((m.aggro > 0 || sunElev() <= 0.25) && d < 16 && !creative) {
+        m.yaw = Math.atan2(dz, dx); m.vel.x = Math.cos(m.yaw) * 3.4; m.vel.z = Math.sin(m.yaw) * 3.4;
+        if (d < 1.6 && m.atkCd <= 0) { if (damagePlayer(2, '被蜘蛛攻击')) { m.atkCd = 1.0; knockPlayerAway(m.pos.x, m.pos.z); } }
+      } else if (m.fleeT > 0) {
+        m.vel.x = Math.cos(m.yaw) * 3.6; m.vel.z = Math.sin(m.yaw) * 3.6;
+      } else {
+        if (m.wanderT <= 0) { m.wanderT = 2 + Math.random() * 4; m.yaw = Math.random() * 6.28; }
+        m.vel.x = Math.cos(m.yaw) * 1.2; m.vel.z = Math.sin(m.yaw) * 1.2;
+      }
     } else {
       if (m.fleeT > 0) {           // 受击后朝攻击反方向加速逃跑几秒
         m.vel.x = Math.cos(m.yaw) * 3.6; m.vel.z = Math.sin(m.yaw) * 3.6;
       } else {
         if (m.wanderT <= 0) { m.wanderT = 2 + Math.random() * 4; m.yaw = Math.random() * 6.28; }
         m.vel.x = Math.cos(m.yaw) * 1.8; m.vel.z = Math.sin(m.yaw) * 1.8;
+      }
+    }
+    // r202 原版化：亡灵（僵尸/小白）白天暴晒着火持续掉血；水/雨/雪/雷暴浇灭；创造模式不触发（沙盒可控）
+    if ((m.type === 'zombie' || m.type === 'skeleton') && !creative) {
+      const bx = Math.floor(m.pos.x), by = Math.floor(m.pos.y), bz = Math.floor(m.pos.z);
+      const wet = get(bx, by, bz) === WATER || get(bx, by + 1, bz) === WATER || weather === 'rain' || weather === 'snow' || weather === 'storm';
+      let skyOpen = sunElev() > 0.25;
+      if (skyOpen) for (let y = by + 2; y < H; y++) if (isSolid(get(bx, y, bz))) { skyOpen = false; break; }
+      if (wet) m.fire = 0;                                  // 原版：水/雨立即浇灭（不是缓熄）
+      else if (skyOpen) m.fire = 8;
+      else if (m.fire > 0) m.fire = Math.max(0, m.fire - dt);
+      if (m.fire > 0) {
+        if (Math.random() < dt * 12) spawnParts(m.pos.x, m.pos.y + MOB_SIZE[m.type].h * 0.7, m.pos.z, 0xff8020, 1, 0.3, 1.6);
+        m.fireDmg = (m.fireDmg || 0) + dt;
+        if (m.fireDmg >= 1) { m.fireDmg -= 1; m.hp -= 1; if (m.hp <= 0) { startMobDeath(m); continue; } }
       }
     }
     m.vel.y = Math.max(m.vel.y - 24 * dt, -30);
@@ -3435,6 +3489,7 @@ function attackMob(m) {
   const dmg = held && ITEMS[held.id] && ITEMS[held.id].tool && ITEMS[held.id].tool.kind === 'sword' ? ITEMS[held.id].tool.damage : 1;
   m.hp -= dmg;
   m.hitCd = 0.5; m.flashT = 0.5; mobTint(m, true);               // 身体闪红约 0.5 秒
+  if (m.type === 'spider') m.aggro = 10;                          // r202 原版：蜘蛛白天中立，被打才激怒
   if (!creative) exhaustion = Math.min(8, exhaustion + 0.1);           // 攻击命中加 0.1（创造模式不消耗；上限 8 不积压）
   if (!creative) {                                                        // 工具耐久：命中 -1（损坏则清空槽位）
     const hs = hotbar[slot];
