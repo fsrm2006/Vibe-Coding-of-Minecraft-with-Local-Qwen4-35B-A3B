@@ -3986,6 +3986,28 @@ if (process.env.FUZZ === '1') {
   console.log('FUZZ OK: 3000 次随机操作无不变量破坏，静置后队列收敛 q=0');
 }
 
+  // r205 bugfix：读档后存量作物重新入集继续结算（旧 bug：cropSet 不持久化，存档作物读档后停止生长）
+  {
+    const cx2 = Math.floor(px) + 2, cz2 = Math.floor(pz);
+    const cy2 = mc.surfaceHeightRef(cx2, cz2) + 1;
+    mc.setBlock(cx2, cy2, cz2, 46, 0);
+    const ccx = Math.floor(cx2 / 16), ccz = Math.floor(cz2 / 16);
+    const cch = mc.chunkRef(ccx, ccz);
+    const payload = {
+      ver: 8, h: 96, cs: 16, water: 6, chunks: [[ccx, ccz, mc.rleEncodeRef(cch.blocks), mc.rleEncodeRef(cch.meta)]],
+      pos: [mc.pos.x, mc.pos.y, mc.pos.z], yaw: 0, pitch: 0, fly: false, dayTicks: 6000, creative: false, slot: 0,
+      hotbar: [], main: [],
+    };
+    mc.applyPayload(payload);
+    if (mc.get(cx2, cy2, cz2) !== 46) throw new Error('r205：作物格读档未还原');
+    if (!mc.cropSetRef().has(cx2 + ',' + cy2 + ',' + cz2)) throw new Error('r205：存量作物读档未重新入 cropSet（生长冻结 bug）');
+    mc.setCropTick(0.99);
+    for (let i = 0; i < 90; i++) pump(1);
+    const cid = mc.get(cx2, cy2, cz2);
+    if (cid !== 46 && cid !== 47) throw new Error('r205：读档后作物被误删（id=' + cid + '）');
+    console.log('ASSERT r205: 作物读档重新入集（读档后继续结算）+ 存档往返 ✓');
+  }
+
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
   const bench = (label, n, setup) => {

@@ -5487,7 +5487,15 @@ function applyPayload(p) {
   absorb = 0; zoomHeld = false; shakeT = 0;                       // 吸收黄心不跨存档（读档即清零）
   dead = false; sleeping = false; sleepT = 0;
   clearFishing();                                                 // r191 bugfix：读档/重置后清掉旧浮漂与鱼线，否则残留mesh悬空且继续白钓
-  cropSet.clear();                                                 // r192：读档清作物集合（作物格由 setBlock 还原；集合不持久化——读档后重种即重新入集）
+  cropSet.clear();                                                 // r192：读档清作物集合
+  // r205 bugfix：cropSet 是运行期内存不持久化 → 扫描还原后的区块把存量作物格（46/47）重新注入集合，
+  // 否则存档里的作物读档后永久停止生长（tickCrops 只结算集合内的格）
+  for (const [k0, c0] of CHUNKS) {
+    const p0 = k0.split(','), cx0 = +p0[0], cz0 = +p0[1];
+    for (let i = 0; i < CLEN; i++) {
+      if (c0.blocks[i] === 46 || c0.blocks[i] === 47) cropSet.add((cx0 * CS + (i & 15)) + ',' + (i >> 8) + ',' + (cz0 * CS + ((i >> 4) & 15)));
+    }
+  }
   { const dov = document.getElementById('deathOverlay'); if (dov) dov.style.display = 'none'; }
   { const sf = document.getElementById('sleepFade'); if (sf) sf.style.opacity = '0'; }
   if (typeof p.seed === 'number') { setWorldSeed(p.seed); _shCache.clear(); }   // r178：还原世界种子
@@ -6019,6 +6027,17 @@ function setRainSound(on) {                       // 循环白噪声经带通 = 
 function triggerLightning() {                    // 闪电：全屏白闪 + 0.3~1.2 秒延迟的低频雷声（成就「雷霆之怒」）
   lightningSeen = true;
   lightningFlashT = 0.4;
+  // r205 原版化：落点附近 3.5 格内生物受 5 伤 + 击退 + 闪红（原版闪电对生物近似秒杀，这里取温和值）
+  const lx2 = pos.x + (Math.random() * 16 - 8), lz2 = pos.z + (Math.random() * 16 - 8);
+  for (const m of mobs) {
+    const ld = Math.hypot(m.pos.x - lx2, m.pos.z - lz2);
+    if (ld < 3.5) {
+      m.hp -= 5; m.flashT = 0.5; mobTint(m, true);
+      const lk = ld || 1;
+      m.vel.x += (m.pos.x - lx2) / lk * 3; m.vel.z += (m.pos.z - lz2) / lk * 3;
+      if (m.hp <= 0) startMobDeath(m);
+    }
+  }
   const el = document.getElementById('lightningFlash');
   if (el) el.style.opacity = '0.85';
   try {
@@ -6338,6 +6357,7 @@ window.__mc = {
   setFly: v => { fly = v; vel.y = 0; },
   yawRef: () => yaw, pitchRef: () => pitch, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; },
   cropSetRef: () => cropSet, setCropTick: v => { cropTick = v; },   // r192：测试钩子（作物集合/生长计时器）
+  rleEncodeRef: rleEncode, CLENRef: () => CLEN, chunkRef: (cx, cz) => CHUNKS.get(ck(cx, cz)),   // r205：测试钩子（存档往返构造 payload 用）
   settingsRef: () => settings,   // r193：测试钩子（设置；粒子池用既有 blockPartsRef）
   resetTap: () => { lastSpacePress = -1e9; lastForwardPress = -1e9; sprintTapped = false; sneak = false; },
   hotbarRef: () => hotbar, mainInvRef: () => mainInv, craftRef: () => craft, cursorRef: () => cursor, setCursorForTest: v => { cursor = v; renderCursor(); },

@@ -422,4 +422,9 @@ MiniCraft（网页版「我的世界」）更新日志
 - 小白（skeleton）原版化：旧实现只会游荡无攻击 → 现 4~14 格且有视线（眼高到玩家胸高每 0.5 格采样）时站定拉弓 0.7s 放箭、冷却 2s；<4 格追击、<2 格近战 1 伤；20 格外游荡。
 - 箭矢系统：arrows 实体数组 + arrowPool mesh 池（复用粒子池模式）；箭速 26 格/秒、轻重力 6、命中玩家判定 0.6 格扣 3 血（「被小白箭射死」）、插墙/6s 超时消失；resetGame/读档清箭回池；导出 arrowsRef/clearArrows 供测试。
 - smoke 新断言 r204：露天列生成小白 → 300 帧内必放箭 + 拉弓期间站定（漂移<3）+ 箭命中或插墙/超时消失。
-- 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r204。
+- 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r204。【r205】Bug 猎：作物读档冻结修复 + 闪电原版化伤害（2026-12-19，用户「仔细检查bug，不要开子代理，做完上传github」）
+
+- Bug 修复：cropSet（作物结算集合）是运行期内存不持久化 → 存档里的作物读档后永久停止生长（tickCrops 只结算集合内的格）。修复：applyPayload 在清集合后扫描全部已加载区块，把存量作物格（46/47）按绝对坐标键重新注入 cropSet。
+- 测试钩子：rleEncodeRef/CLENRef/chunkRef（构造存档往返 payload 用）；smoke 新断言 r205：种作物 → 构造单区块 payload 读档 → 作物格还原 + 重新入集 + 90 帧结算不误删。
+- 原版化：triggerLightning 落点 3.5 格内生物受 5 伤 + 击退 + 闪红 + 致死掉落（原版闪电对生物近似秒杀，取温和值）。
+- 回归：smoke PASS（fps 62）+ probe-ui OK + probe ALL EDGE OK；构建号 r205。
