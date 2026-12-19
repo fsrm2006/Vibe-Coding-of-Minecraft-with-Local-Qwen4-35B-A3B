@@ -48,6 +48,7 @@ const TILE = 16, NTILE = 204;   // r188：170→176；r218：→177；r219：→
 const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 const templeSites = new Map();    // r225：沙漠神殿站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 const dungeonSites = new Map();   // r227：地牢站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
+const mineSites = new Map();      // r228：废弃矿井站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -2495,6 +2496,7 @@ function loadChunkNow(cx, cz, freshList) {
     if (fresh) villageStamp(cx, cz, CHUNKS.get(key));   // r221：村庄结构生成（确定性站点 + 模板盖章）
     if (fresh) desertTempleStamp(cx, cz, CHUNKS.get(key));   // r225：沙漠神殿结构生成（确定性站点 + 模板盖章）
     if (fresh) dungeonStamp(cx, cz, CHUNKS.get(key));   // r227：地牢结构生成（地下密石室 + 刷怪笼）
+    if (fresh) mineStamp(cx, cz, CHUNKS.get(key));      // r228：废弃矿井结构生成（地下木质坑道 + 支护框架）
   }
   if (!chunkGroups.has(key)) {
     const g = new THREE.Group();
@@ -5760,6 +5762,47 @@ function dungeonStamp(cx, cz, chunk) {
   put(CX - 2, fy + 1, CZ - 2, 33);
   put(CX + 2, fy + 1, CZ + 2, 25); put(CX - 2, fy + 1, CZ + 2, 25);
 }
+// ---------- r228 废弃矿井（abandoned mineshaft）：地下十字木质坑道 + 原木支护框架（原版 [Mineshaft] wikitext：橡木支撑/矿车轨道/战利品箱；本游戏无铁轨，以木框架+火把+箱子呈现） ----------
+function mineStamp(cx, cz, chunk) {
+  const tx = Math.floor(cx / 4), tz = Math.floor(cz / 4);
+  const sk = tx + ',' + tz;
+  let site = mineSites.get(sk);
+  if (site === undefined) {
+    const rnd = mulberry32(((WSEED ^ (tx * 33071) ^ (tz * 69173 + 31)) >>> 0));   // 哈希种子与村庄/神殿/地牢不同源
+    site = null;
+    if (rnd() < 0.22) {
+      const ox = tx * 64 + 40, oz = tz * 64 + 8;   // 偏离村庄(+20,+20)/神殿(+40,+40)/地牢(+8,+52)防重叠
+      const h0 = surfaceHeight(ox, oz);
+      if (h0 >= 38) {                              // 足够海拔：坑道地板高于水位（fy>=32）且整体在地表下
+        const fy = h0 - 6;                         // 坑道地板：地表下 6 格（顶 fy+3 仍低于地表 3 格，完全地下）
+        site = { ox, oz, fy };
+      }
+    }
+    mineSites.set(sk, site);
+  }
+  if (!site) return;
+  const { ox, oz, fy } = site;
+  const put = (x, y, z, id) => {
+    if (x < cx * CS || x >= cx * CS + CS || z < cz * CS || z >= cz * CS + CS || y < 0 || y >= H) return;
+    const i = cidx(x & 15, y, z & 15);
+    chunk.blocks[i] = id; chunk.meta[i] = 0;
+  };
+  const CX = ox, CZ = oz;   // 坑道中心
+  const carve = (x, z) => { put(x, fy, z, 6); for (let y = fy + 1; y <= fy + 3; y++) put(x, y, z, 0); };   // 木板地面 + 掏空 3 格高
+  // 主巷（东西 x: CX-9..CX+9，z: CZ-2..CZ+2，宽 5）
+  for (let x = CX - 9; x <= CX + 9; x++) for (let z = CZ - 2; z <= CZ + 2; z++) carve(x, z);
+  // 支巷（南北 z: CZ-6..CZ+6，x: CX-1..CX+1，宽 3）
+  for (let z = CZ - 6; z <= CZ + 6; z++) for (let x = CX - 1; x <= CX + 1; x++) carve(x, z);
+  // 支护框架（Π 形：两侧原木柱 fy+1..fy+2 + 顶部原木横梁 fy+3），主巷每 3 格一榀（跳过中心十字与两端死头）
+  const frameEW = (x) => {
+    for (let y = fy + 1; y <= fy + 2; y++) { put(x, y, CZ - 2, 7); put(x, y, CZ + 2, 7); }
+    for (let z = CZ - 2; z <= CZ + 2; z++) put(x, fy + 3, z, 7);
+  };
+  for (const dx of [-6, -3, 3, 6]) frameEW(CX + dx);
+  // 火把 ×3（地面照明）+ 箱子 ×3（主巷两端 + 支巷北端）
+  put(CX - 6, fy + 1, CZ, 25); put(CX + 3, fy + 1, CZ, 25); put(CX, fy + 1, CZ - 4, 25);
+  put(CX - 9, fy + 1, CZ, 33); put(CX + 9, fy + 1, CZ, 33); put(CX, fy + 1, CZ + 6, 33);
+}
 // ---------- r220 红石基础：拉杆（源 15）/ 红石粉（导线 15 级衰减）/ 红石灯（消费者）（原版 [Redstone Dust] wikitext：信号 0~15、每格减 1、最大 15 格） ----------
 const rsLevers = new Set(), rsLamps = new Set();
 const rsWirePower = new Map();
@@ -7305,6 +7348,7 @@ window.__mc = {
   rsPowerRef: (x, y, z) => rsWirePower.get(rsKeyOf(x, y, z)) || 0, rsLeverRef: leverToggle, rsRescanRef: rescanRedstone,   // r220：红石测试钩子
   desertTempleStamp,   // r225：测试钩子（假 chunk 直接调用沙漠神殿盖章验证结构）
   dungeonStamp, updateSpawners,   // r227：测试钩子（假 chunk 地牢盖章验证 + 刷怪笼生成验证）
+  mineStamp,                      // r228：测试钩子（假 chunk 矿井盖章验证）
   spawnArrowRef: spawnArrow,   // r206：测试钩子（手动放箭验证箭-生物命中）
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),

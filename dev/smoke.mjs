@@ -4566,6 +4566,30 @@ if (process.env.FUZZ === '1') {
     for (const m of [...mc.mobsRef()]) if ((m.type === 'zombie' || m.type === 'skeleton') && Math.hypot(m.pos.x - scx, m.pos.y - scy, m.pos.z - scz) < 6) mc.removeMob(m);
     console.log('ASSERT r227：updateSpawners 刷怪笼近身生成（僵尸/小白） ✓');
   }
+  // r228 废弃矿井：地下十字木质坑道 + 原木支护框架 + 火把/箱子生成
+  {
+    const cidxL = (lx, y, lz) => lx + lz * 16 + y * 256;
+    let found = null;
+    for (let tz = -8; tz <= 8 && !found; tz++) for (let tx = -8; tx <= 8 && !found; tx++) {
+      const ox = tx * 64 + 40, oz = tz * 64 + 8;
+      const h0 = mc.surfaceHeightRef(ox, oz);
+      if (h0 < 38) continue;   // 矿井仅陆地生成（mineStamp 要求 h0 >= 38，保证 fy>=32 高于水位）
+      const cx = tx * 4 + 2, cz = tz * 4;   // (ox,oz) 所在区块：ox∈[tx*64+32,+48)、oz∈[tz*64,+16)
+      const fake = { blocks: new Uint8Array(16 * 16 * 96), meta: new Uint8Array(16 * 16 * 96) };
+      mc.mineStamp(cx, cz, fake);
+      const getB = (wx, wy, wz) => (Math.floor(wx / 16) === cx && Math.floor(wz / 16) === cz) ? fake.blocks[cidxL(wx & 15, wy, wz & 15)] : -1;
+      const CX = ox, CZ = oz, fy = h0 - 6;   // 与 mineStamp fy 公式一致
+      if (getB(CX, fy, CZ) === 6) found = { CX, CZ, fy, getB };   // 木板地面存在 → 站点触发
+    }
+    if (!found) throw new Error('r228：扫描区块组未生成废弃矿井');
+    const { CX, CZ, fy, getB } = found;
+    if (getB(CX, fy + 1, CZ) !== 0) throw new Error('r228：矿井坑道内部未掏空');
+    if (getB(CX - 3, fy + 1, CZ - 2) !== 7) throw new Error('r228：支护框架立柱（原木）未生成');
+    if (getB(CX - 3, fy + 3, CZ) !== 7) throw new Error('r228：支护框架横梁（原木）未生成');
+    if (getB(CX - 6, fy + 1, CZ) !== 25) throw new Error('r228：火把未生成');
+    if (getB(CX, fy + 1, CZ + 6) !== 33) throw new Error('r228：支巷箱子未生成');
+    console.log('ASSERT r228：废弃矿井生成（十字木板坑道/原木支护框架/火把/箱子/地下） ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
