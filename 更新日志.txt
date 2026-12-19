@@ -581,3 +581,10 @@ r229（材质校准三项：火把/泥土/云——用户截图反馈）
 - 泥土偏暗+不一致根因：草侧泥土部分经 green_remap 提亮 1.32×（pack_gen:223）+EXTRA_GAMMA[1]，但泥土块（tile 2）无此提亮→泥土块比草侧泥土暗。修复：tile 2 加 'lit' 1.32 模式（新增 scale_px 线性提亮分支）+EXTRA_GAMMA[2]=1.16，与草侧泥土处理对齐→两者一样亮且统一。
 - 云层：①高度 46-52（贴山太低）→72-84 高空；②原每帧 clouds.position=玩家位置（云跟玩家平移）→删除吸附，改「随风漂移（x+=dt*1.1）+相对玩家 ±110 回绕」：云环绕玩家存在（无限地图不消失）但只随风动、不随玩家平移。update(:3116)/loop else(:7265) 两处漂移同步改。
 - 断言：回归 smoke PASS（fps 62，云漂移代码在 update 内执行无运行时错误）+ probe ALL EDGE OK + probe-ui OK；textures.js 重生成 123 tiles（tile 30 移除）；构建号 r229。
+
+r230（栅栏透空洞修复 + 系统性保险）
+- 用户截图反馈（m29939）：橡木栅栏使相邻方块表面透明（透视到地下），并要求「这种新方块情况已经发生过很多次了，避免下次继续发生这种情况」。
+- 根因：面剔除条件 `if (isOpaqueForAO(nb) && !OCCLUDERS.has(nb)) continue;`——isOpaqueForAO 只看 transparent 标志；OCCLUDERS 豁免名单原硬编码 `new Set([37, 41])`（仅床/仙人掌）。栅栏(29)不填满整格（中央细柱 0.375–0.625）却未豁免→相邻方块朝向栅栏的面被误剔出现透空洞；楼梯(28)/梯子(68)/花盆(82)/半砖(27)同类隐患。
+- 修复：OCCLUDERS 改为按 shape 自动收集——`for (let _i = 1; _i < BLOCKS.length; _i++) if (BLOCKS[_i] && BLOCKS[_i].shape) OCCLUDERS.add(_i);` 全部 21 个形状方块豁免、新形状方块自动纳入（系统性防复发）；剔除语义变为「仅当邻居是无 shape 的满格不透明方块才剔面」。
+- 保险断言：smoke.mjs r156 块后加 r230 块——遍历 BLOCKS 验证所有 shape id ∈ occludersRef()、栅栏(29)在列、形状方块数 ≥10；日后若改回硬编码子集漏掉新形状方块会直接报错。
+- 回归：smoke PASS（fps 62，「遮挡豁免名单自动覆盖全部 21 个形状方块」✓）+ probe ALL EDGE OK + probe-ui OK；构建号 r230。
