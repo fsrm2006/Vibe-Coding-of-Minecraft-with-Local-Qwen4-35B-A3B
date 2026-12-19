@@ -4446,6 +4446,73 @@ if (process.env.FUZZ === '1') {
     for (let dx = 0; dx <= 2; dx++) mc.set(tx + dx, gy, tz, 0);
     console.log('ASSERT r224：装饰方块（南瓜/南瓜灯光源/唱片机） ✓');
   }
+  // r225 沙漠神殿结构生成：扫描沙漠格→假 chunk 直接调 desertTempleStamp→验证金字塔/内部厅/TNT/箱子/荧石/入口
+  {
+    const cidxL = (lx, y, lz) => lx + lz * 16 + y * 256;   // 与 game.js cidx 一致
+    let found = null;
+    for (let tx = -6; tx <= 6 && !found; tx++) for (let tz = -6; tz <= 6 && !found; tz++) {
+      const ox = tx * 64 + 40, oz = tz * 64 + 40;
+      if (mc.biomeAtRef(ox + 7, oz + 7) !== 'desert') continue;   // 仅沙漠格才可能有神殿
+      const fake = {};
+      for (const [dcx, dcz] of [[2, 2], [3, 2], [2, 3], [3, 3]]) {   // 神殿底 15×15 跨这 4 个区块
+        const cx = tx * 4 + dcx, cz = tz * 4 + dcz;
+        fake[cx + ',' + cz] = { blocks: new Uint8Array(16 * 16 * 96), meta: new Uint8Array(16 * 16 * 96) };
+        mc.desertTempleStamp(cx, cz, fake[cx + ',' + cz]);
+      }
+      const getB = (wx, wy, wz) => {
+        const c = fake[Math.floor(wx / 16) + ',' + Math.floor(wz / 16)];
+        return c ? c.blocks[cidxL(wx & 15, wy, wz & 15)] : -1;
+      };
+      const h0 = mc.surfaceHeightRef(ox + 7, oz + 7);
+      if (getB(ox + 7, h0 + 1, oz + 7) === 69) found = { h0, CX: ox + 7, CZ: oz + 7, getB };   // 中心 TNT 在 = 神殿已生成
+    }
+    if (!found) throw new Error('r225：扫描沙漠格未生成沙漠神殿');
+    const { h0, CX, CZ, getB } = found;
+    if (getB(CX - 7, h0 + 1, CZ) !== 18) throw new Error('r225：神殿金字塔砂岩未生成');
+    if (getB(CX, h0 + 2, CZ) !== 0) throw new Error('r225：神殿内部厅未掏空');
+    if (getB(CX - 3, h0 + 3, CZ - 3) !== 17) throw new Error('r225：神殿荧石照明未生成');
+    if (getB(CX - 3, h0 + 1, CZ) !== 33) throw new Error('r225：神殿箱子未生成');
+    if (getB(CX + 1, h0 + 1, CZ + 1) !== 69) throw new Error('r225：神殿 TNT 陷阱未生成');
+    if (getB(CX, h0 + 1, CZ + 5) !== 0) throw new Error('r225：神殿南入口未掏空');
+    console.log('ASSERT r225：沙漠神殿生成（金字塔砂岩/内部厅空气/荧石照明/箱子×2/TNT×9/南入口） ✓');
+  }
+  // r226 装饰矿物块：金/铁/钻石/煤块/海晶砖/苔石——方块定义、创造分类、tileOf、非光源、放置读回、3×3 配方注册
+  {
+    const pcur = mc.posRef();
+    const tx = Math.floor(pcur.x) + 2, tz = Math.floor(pcur.z) + 8;
+    let gy = 0;
+    for (let dx = 0; dx <= 5; dx++) gy = Math.max(gy, mc.surfaceHeightRef(tx + dx, tz));
+    gy += 1;
+    for (let dx = 0; dx <= 5; dx++) {
+      const sx = tx + dx;
+      for (let y = mc.surfaceHeightRef(sx, tz) + 1; y < gy; y++) mc.set(sx, y, tz, 3);   // 填平测试平台
+      mc.set(sx, gy, tz, 3);
+    }
+    const ty = gy;
+    // 方块定义（单贴图对齐原版贴图下标）
+    if (mc.BLOCKS[86].tile !== 197) throw new Error('r226：BLOCKS[86] 金块 tile 非 197');
+    if (mc.BLOCKS[87].tile !== 198) throw new Error('r226：BLOCKS[87] 铁块 tile 非 198');
+    if (mc.BLOCKS[88].tile !== 199) throw new Error('r226：BLOCKS[88] 钻石块 tile 非 199');
+    if (mc.BLOCKS[89].tile !== 200) throw new Error('r226：BLOCKS[89] 煤块 tile 非 200');
+    if (mc.BLOCKS[90].tile !== 201) throw new Error('r226：BLOCKS[90] 海晶砖 tile 非 201');
+    if (mc.BLOCKS[91].tile !== 202) throw new Error('r226：BLOCKS[91] 苔石 tile 非 202');
+    // 矿物块均非光源
+    for (const id of [86, 87, 88, 89, 90, 91]) if (mc.lightSrcRef(id) !== 0) throw new Error('r226：id ' + id + ' 矿物块不应是光源：' + mc.lightSrcRef(id));
+    // 创造模式「装饰杂项」分类
+    for (const id of [86, 87, 88, 89, 90, 91]) if (mc.creativeCategoryOf(id) !== 'deco') throw new Error('r226：id ' + id + ' 应归装饰杂项分类');
+    // tileOf：单贴图（顶=侧=tile）
+    if (mc.tileOfRef(86, 'top') !== 197 || mc.tileOfRef(86, 'side') !== 197) throw new Error('r226：金块顶/侧 tile 应 197');
+    if (mc.tileOfRef(91, 'top') !== 202 || mc.tileOfRef(91, 'side') !== 202) throw new Error('r226：苔石顶/侧 tile 应 202');
+    // 放置六块满格方块并读回
+    for (let dx = 0; dx <= 5; dx++) mc.set(tx + dx, ty, tz, 86 + dx, 0);
+    for (let dx = 0; dx <= 5; dx++) if (mc.get(tx + dx, ty, tz) !== 86 + dx) throw new Error('r226：矿物块放置/读回失败（dx=' + dx + '）');
+    // 3×3 配方注册：9 锭/钻石/煤 → 金/铁/钻石/煤块（配方书列出）
+    const rl = mc.recipeBookList();
+    for (const outId of [86, 87, 88, 89]) if (!rl.some(r => r.out.id === outId)) throw new Error('r226：缺 id ' + outId + ' 的 3×3 合成配方');
+    // 清理平台与方块
+    for (let dx = 0; dx <= 5; dx++) mc.set(tx + dx, gy, tz, 0);
+    console.log('ASSERT r226：装饰矿物块（金/铁/钻石/煤块/海晶砖/苔石：定义/分类/非光源/配方/放置） ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

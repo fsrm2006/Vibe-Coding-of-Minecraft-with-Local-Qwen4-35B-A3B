@@ -553,3 +553,14 @@ r224（装饰与杂项·第二批：南瓜 / 南瓜灯 / 唱片机）
 - 贴图：pack_gen.py MAP 加 192-196（原版 pumpkin_side/pumpkin_top/pumpkin_face/jukebox_side/jukebox_top），重生成 textures.js（117 tiles）。
 - 集成：NTILE 192→197；LIGHT_SRC +84:15（南瓜灯，普通南瓜非光源）；HARD（83/84=1、85=2）/TOOL_FOR（83/84/85=axe）/SFX_GROUP（83/84/85=wood）/CREATIVE_DECO（83-85 装饰杂项分类）；tileOf top/side 自动走 def.top/def.tile。
 - 断言：smoke r224 块（3 方块定义/南瓜灯光源 15 且南瓜非光源/创造装饰分类/唱片机与南瓜 tileOf 顶侧/放置读回）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r224。
+r225（更多生成结构·第一批：沙漠神殿）
+- 考据设计：沙漠生物群系已存在（biomeAt 温度 t<0.31→'desert'；地表沙 id 5/次表层砂岩 id 18）；砂岩 18/荧石 17（LIGHT_SRC 15）/箱子 33/TNT 69（r207 惰性，仅打火石点燃或爆炸连锁才爆）均已存在 → 无需新方块；仿村庄盖章模式（4×4 区块格哈希站点 + put 边界检查 + 整平地表）。
+- 实现：desertTempleStamp(cx,cz,chunk) + templeSites 缓存（:49）+ 调用点（:2473 并联 villageStamp）。站点=4×4 区块格哈希概率 25% + 沙漠生物群系 + 平坦条件（ox=tx*64+40 偏离村庄 +20 防重叠）；结构=砂岩阶梯金字塔 5 层收分+顶盖（15×15 底、高 6）+ 内部厅 9×9×3 掏空（壁 3/2/1 块厚）+ 南入口 1 宽 2 高 + 荧石顶四角（光源 15）+ 空箱子×2（内容随存档持久化、避免重载盖章重置）+ TNT×9 中央 3×3 陷阱（惰性）。
+- 断言：smoke r225 块（扫描沙漠格→假 chunk 直接调 desertTempleStamp→验证金字塔砂岩/内部厅空气/荧石照明/箱子/TNT/南入口六要素）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r225。
+
+r226（装饰矿物块：金/铁/钻石/煤块 + 海晶砖 + 苔石）
+- 设计：6 种装饰矿物块，均单贴图 box 渲染、对齐原版材质包（包内 gold_block/iron_block/diamond_block/coal_block/prismarine_bricks/cobblestone_mossy.png 均存在）。id 86-91、tile 197-202（NTILE 197→203）。
+- 实现：BLOCKS 加 6 块（单贴图 tile）；makeTile 加兜底 case 197-202（纯色 noiseFill）；HARD（金4/铁4/钻5/煤4/海晶3/苔2）/TOOL_FOR（全 pick）/MIN_TIER（金3铁镐/铁2石镐/钻3铁镐/煤2/海晶1/苔1）/SFX_GROUP（全 stone）；RECIPES 加 4 个 3×3 配方（9金锭→金块/9铁锭→铁块/9钻石→钻石块/9煤炭→煤块，matchRecipe trimMatrix 支持 3×3）；CREATIVE_DECO 加 86-91（归「装饰杂项」分类）；PLACEABLE/CREATIVE_LIST 从 BLOCKS 自动含新块。
+- 贴图：pack_gen.py MAP 加 197-202（原版包 gold_block.png 等）；重生成 textures.js（123 tiles，117+6）。
+- 断言：smoke r226 块（平台放置读回 86-91 + BLOCKS tile/lightSrc 非光源/creativeCategory deco/tileOf 单贴图/recipeBookList 含 86-89 配方）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r226。
+- README 补齐：badge/footer r224→r226、表格补 r225（沙漠神殿）&r226 行（r225 提交曾漏改 README）。

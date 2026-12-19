@@ -44,8 +44,9 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 197;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）；r224：→197（192=南瓜侧 193=南瓜顶 194=南瓜脸 195=唱片机侧 196=唱片机顶）
+const TILE = 16, NTILE = 203;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）；r224：→197（192=南瓜侧 193=南瓜顶 194=南瓜脸 195=唱片机侧 196=唱片机顶）
 const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
+const templeSites = new Map();    // r225：沙漠神殿站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -946,6 +947,12 @@ function makeTile(kind) {
       noiseFill('#5a3a22', ['#4e3218', '#664428']);
       for (let y = 5; y < 11; y++) for (let x = 5; x < 11; x++) if ((x - 7.5) * (x - 7.5) + (y - 7.5) * (y - 7.5) < 7) px(x, y, '#3a2412');
       break;
+    case 197: noiseFill('#f6d43a', ['#e8c020', '#f8e868', '#d4a017']); break;   // r226 金块兜底（金锭黄）
+    case 198: noiseFill('#d8d8d8', ['#c8c8c8', '#e8e8e8', '#b8b8b8']); break;   // r226 铁块兜底（铁白）
+    case 199: noiseFill('#6fd6cf', ['#5fc6bf', '#7fe6df', '#4fb6af']); break;   // r226 钻石块兜底（钻石青）
+    case 200: noiseFill('#3a3a3a', ['#2a2a2a', '#4a4a4a', '#222222']); break;   // r226 煤块兜底（煤黑）
+    case 201: noiseFill('#5d8a7f', ['#4d7a6f', '#6d9a8f', '#3d6a5f']); break;   // r226 海晶砖兜底（海晶青绿）
+    case 202: noiseFill('#6f7a5f', ['#5f6a4f', '#7f8a6f', '#4f5a3f']); break;   // r226 苔石兜底（苔藓绿灰）
   }
   return c;
 }
@@ -1048,6 +1055,12 @@ const BLOCKS = [
   { name: '南瓜', tile: 192, top: 193, bottom: 193 },   // id 83（r224）：装饰南瓜（原版 [Pumpkin]）；侧=南瓜侧 顶/底=南瓜顶
   { name: '南瓜灯', tile: 194, top: 193, bottom: 193 },   // id 84（r224）：光源方块 15 级（原版 [Jack o'lantern]）；雕刻脸+发光
   { name: '唱片机', tile: 195, top: 196, bottom: 195 },   // id 85（r224）：音乐装饰（原版 [Jukebox]）；侧=唱片机侧 顶=唱片机顶
+  { name: '金块', tile: 197 },   // id 86（r226）：装饰矿物块（原版 [Block of Gold]）；9 金锭 3×3 合成
+  { name: '铁块', tile: 198 },   // id 87（r226）：装饰矿物块（原版 [Block of Iron]）；9 铁锭 3×3 合成
+  { name: '钻石块', tile: 199 },   // id 88（r226）：装饰矿物块（原版 [Block of Diamond]）；9 钻石 3×3 合成
+  { name: '煤块', tile: 200 },   // id 89（r226）：装饰矿物块（原版 [Block of Coal]）；9 煤炭 3×3 合成
+  { name: '海晶砖', tile: 201 },   // id 90（r226）：海底遗迹装饰（原版 [Prismarine Bricks]）
+  { name: '苔石', tile: 202 },   // id 91（r226）：遗迹/地牢装饰（原版 [Mossy Cobblestone]）；呼应沙漠神殿
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1133,9 +1146,9 @@ const furnaceLit = (x, y, z) => { const f = furnaces.get(cellKey(x, y, z)); retu
 // 本格光源值（燃烧熔炉动态发光）
 const srcOf = (id, x, y, z) => id === 32 && furnaceLit(x, y, z) ? 15 : (LIGHT_SRC[id] || 0);   // r183：点燃熔炉 14→15
 // 挖掘硬度与所需工具（仅生存模式生效）；min 为所需工具档位（0=任意）
-const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6, 78: 1.5, 79: 1.5, 80: 0.5, 81: 0.5, 82: 1.5, 83: 1, 84: 1, 85: 2 };
-const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel', 78: 'pick', 79: 'axe', 81: 'shovel', 83: 'axe', 84: 'axe', 85: 'axe' };
-const MIN_TIER = { 3: 1, 4: 1, 13: 1, 16: 4, 19: 1, 20: 2, 32: 1, 34: 3, 35: 3, 36: 3 };   // 石头需木镐、铁矿需石镐、金/钻需铁镐、黑曜石需钻镐
+const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6, 78: 1.5, 79: 1.5, 80: 0.5, 81: 0.5, 82: 1.5, 83: 1, 84: 1, 85: 2, 86: 4, 87: 4, 88: 5, 89: 4, 90: 3, 91: 2 };
+const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel', 78: 'pick', 79: 'axe', 81: 'shovel', 83: 'axe', 84: 'axe', 85: 'axe', 86: 'pick', 87: 'pick', 88: 'pick', 89: 'pick', 90: 'pick', 91: 'pick' };
+const MIN_TIER = { 3: 1, 4: 1, 13: 1, 16: 4, 19: 1, 20: 2, 32: 1, 34: 3, 35: 3, 36: 3, 86: 3, 87: 2, 88: 3, 89: 2, 90: 1, 91: 1 };   // 石头需木镐、铁矿需石镐、金/钻需铁镐、黑曜石需钻镐
 const TOOL_SPEED = [2, 4, 6, 8];
 // 工具耐久（原版式：木59/石131/铁250/钻791；剪刀 238；tier 0 或 dur 字段缺失=无限耐久）
 const TOOL_DUR = [59, 131, 250, 791];
@@ -1850,6 +1863,7 @@ const SFX_GROUP = {
   77: 'dirt',   // r222：草径脚步/破坏音同泥土
   78: 'glass', 79: 'wood', 80: 'grass', 81: 'sand', 82: 'stone',   // r223：海晶灯玻璃/书架木/干草草/灵魂沙沙/花盆石音组
   83: 'wood', 84: 'wood', 85: 'wood',   // r224：南瓜/南瓜灯/唱片机木音组
+  86: 'stone', 87: 'stone', 88: 'stone', 89: 'stone', 90: 'stone', 91: 'stone',   // r226：金/铁/钻石/煤/海晶砖/苔石石音组
 };
 function playBreak(id) {
   const g = SFX_GROUP[id] || 'stone';
@@ -2469,6 +2483,7 @@ function loadChunkNow(cx, cz, freshList) {
     }
     fresh = true; freshList.push([cx, cz]);
     if (fresh) villageStamp(cx, cz, CHUNKS.get(key));   // r221：村庄结构生成（确定性站点 + 模板盖章）
+    if (fresh) desertTempleStamp(cx, cz, CHUNKS.get(key));   // r225：沙漠神殿结构生成（确定性站点 + 模板盖章）
   }
   if (!chunkGroups.has(key)) {
     const g = new THREE.Group();
@@ -4129,6 +4144,10 @@ const RECIPES = [
   { p: [[4, 4, 4], [4, null, 4], [4, 4, 4]], out: { id: 32, count: 1 } },      // 熔炉：8 圆石围一圈
   { p: [[0, 7, 0], [7, 32, 7], [0, 7, 0]], out: { id: 70, count: 1 } },      // r218 烟熏炉：四原木围中心熔炉（原版 wikitext B1/A2/C2/B3）
   { p: [[108, 108, 108], [108, 32, 108], [72, 72, 72]], out: { id: 71, count: 1 } },   // r218 高炉：5 铁锭+熔炉+3 平滑石头（原版 wikitext）
+  { p: [[109, 109, 109], [109, 109, 109], [109, 109, 109]], out: { id: 86, count: 1 } },   // r226 金块：9 金锭 3×3（原版）
+  { p: [[108, 108, 108], [108, 108, 108], [108, 108, 108]], out: { id: 87, count: 1 } },   // r226 铁块：9 铁锭 3×3（原版）
+  { p: [[110, 110, 110], [110, 110, 110], [110, 110, 110]], out: { id: 88, count: 1 } },   // r226 钻石块：9 钻石 3×3（原版）
+  { p: [[105, 105, 105], [105, 105, 105], [105, 105, 105]], out: { id: 89, count: 1 } },   // r226 煤块：9 煤炭 3×3（原版）
   { p: [[SLAB_ID, 0, SLAB_ID], [SLAB_ID, 0, SLAB_ID], [SLAB_ID, SLAB_ID, SLAB_ID]], out: { id: 73, count: 1 } },   // r219 堆肥桶：7 半砖 U 形（原版 wikitext 配方）
   { p: [[6, 6, 6], [6, null, 6], [6, 6, null]], out: { id: 33, count: 1 } },   // 箱子：8 木板围一圈（缺角图案）
   { p: [[6, 6], [6, 6], [6, 6]], out: { id: 26, count: 2 } },                  // 门：6 木板 2×3 → 2 扇（原版）
@@ -4909,7 +4928,7 @@ function renderSlot(el, stack) {
 const CREATIVE_LIST = [...new Set([...PLACEABLE, 12, ...Object.keys(ITEMS).map(Number)])];   // 基岩(12) 创造可取（生存仍不可得）
 let creativeTab = 'all';                       // 创造物品栏标签页：all/build/tools/food/deco
 let creativeQuery = '';                        // 搜索关键词（按名称实时过滤）
-const CREATIVE_DECO = new Set([18, 25, 26, 27, 28, 29, 30, 31, 32, 33, 42, 78, 79, 80, 81, 82, 83, 84, 85]);   // 42 海带归「装饰杂项」；r223：海晶灯/书架/干草捆/灵魂沙/花盆；r224：南瓜/南瓜灯/唱片机
+const CREATIVE_DECO = new Set([18, 25, 26, 27, 28, 29, 30, 31, 32, 33, 42, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91]);   // 42 海带归「装饰杂项」；r223：海晶灯/书架/干草捆/灵魂沙/花盆；r224：南瓜/南瓜灯/唱片机；r226：金/铁/钻石/煤块/海晶砖/苔石
 function creativeCategory(id) {
   const it = ITEMS[id];
   if (it && it.tool) return 'tools';
@@ -5615,6 +5634,56 @@ function villageStamp(cx, cz, chunk) {
   // 路灯（广场四角，避开房屋/麦田）
   lamp(site.ox + 7, site.oz + 4); lamp(site.ox + 11, site.oz + 4);
   lamp(site.ox + 7, site.oz + 8); lamp(site.ox + 11, site.oz + 7);
+}
+// ---------- r225 沙漠神殿结构生成：4×4 区块一格哈希概率 25% + 沙漠生物群系 + 平坦条件；砂岩阶梯金字塔 + 内部厅（荧石照明/空箱子×2/9 TNT 陷阱）+ 南入口 ----------
+function desertTempleStamp(cx, cz, chunk) {
+  const tx = Math.floor(cx / 4), tz = Math.floor(cz / 4);
+  const sk = tx + ',' + tz;
+  let site = templeSites.get(sk);
+  if (site === undefined) {
+    const rnd = mulberry32(((WSEED ^ (tx * 26699977) ^ (tz * 69069 + 1)) >>> 0));   // 哈希种子与村庄不同源
+    site = null;
+    if (rnd() < 0.25) {
+      const ox = tx * 64 + 40, oz = tz * 64 + 40;   // 偏离村庄（+20）防重叠
+      const h0 = surfaceHeight(ox + 7, oz + 7);
+      if (h0 > WATER_LEVEL + 1 && biomeAt(ox + 7, oz + 7, h0) === 'desert') site = { ox, oz, h0 };
+    }
+    templeSites.set(sk, site);
+  }
+  if (!site) return;
+  const h0 = site.h0;
+  const put = (x, y, z, id) => {
+    if (x < cx * CS || x >= cx * CS + CS || z < cz * CS || z >= cz * CS + CS || y < 0 || y >= H) return;
+    const i = cidx(x & 15, y, z & 15);
+    chunk.blocks[i] = id; chunk.meta[i] = 0;
+  };
+  const CX = site.ox + 7, CZ = site.oz + 7;   // 15×15 底中心
+  // 整平地表到 h0（沙面）
+  for (let dx = 0; dx <= 14; dx++) for (let dz = 0; dz <= 14; dz++) {
+    const x = site.ox + dx, z = site.oz + dz;
+    const th = surfaceHeight(x, z);
+    if (th > h0) for (let y = h0 + 1; y <= th; y++) put(x, y, z, 0);
+    else if (th < h0) for (let y = th + 1; y < h0; y++) put(x, y, z, 5);
+    put(x, h0, z, 5);
+  }
+  // 实体阶梯金字塔（5 层收分 + 顶盖）
+  for (let i = 0; i < 5; i++) {
+    const r = 7 - i, y = h0 + 1 + i;
+    for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) put(CX + dx, y, CZ + dz, 18);
+  }
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) put(CX + dx, h0 + 6, CZ + dz, 18);   // 顶盖
+  // 内部厅：中央掏空 9×9×3（壁 3/2/1 块厚，顶 = 第 4 层）
+  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) for (let y = h0 + 1; y <= h0 + 3; y++) put(CX + dx, y, CZ + dz, 0);
+  // 南入口：1 宽 × 2 高通道（穿南壁入厅）
+  for (let dz = 4; dz <= 7; dz++) { put(CX, h0 + 1, CZ + dz, 0); put(CX, h0 + 2, CZ + dz, 0); }
+  // 荧石照明（厅顶四角，光源 15）
+  put(CX - 3, h0 + 3, CZ - 3, 17); put(CX + 3, h0 + 3, CZ + 3, 17);
+  put(CX - 3, h0 + 3, CZ + 3, 17); put(CX + 3, h0 + 3, CZ - 3, 17);
+  // 空箱子×2（厅东西壁；内容随存档持久化，避免重载盖章重置）
+  put(CX - 3, h0 + 1, CZ, 33);
+  put(CX + 3, h0 + 1, CZ, 33);
+  // 9 TNT 陷阱（厅底中央 3×3；惰性方块，挖掘正常掉落，仅打火石点燃/连锁才爆）
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) put(CX + dx, h0 + 1, CZ + dz, 69);
 }
 // ---------- r220 红石基础：拉杆（源 15）/ 红石粉（导线 15 级衰减）/ 红石灯（消费者）（原版 [Redstone Dust] wikitext：信号 0~15、每格减 1、最大 15 格） ----------
 const rsLevers = new Set(), rsLamps = new Set();
@@ -7159,6 +7228,7 @@ window.__mc = {
   tryBreak, tryPlace, toggleDoorAt, spawnMob, removeMob, mobsRef: () => mobs, arrowsRef: () => arrows, clearArrows, dyingMobsRef: () => dyingMobs.length, attackMob, eatSelected,   // r195：死亡动画池钩子；r204：箭矢钩子
   compostRef: useComposter,   // r219：堆肥桶测试钩子
   rsPowerRef: (x, y, z) => rsWirePower.get(rsKeyOf(x, y, z)) || 0, rsLeverRef: leverToggle, rsRescanRef: rescanRedstone,   // r220：红石测试钩子
+  desertTempleStamp,   // r225：测试钩子（假 chunk 直接调用沙漠神殿盖章验证结构）
   spawnArrowRef: spawnArrow,   // r206：测试钩子（手动放箭验证箭-生物命中）
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),

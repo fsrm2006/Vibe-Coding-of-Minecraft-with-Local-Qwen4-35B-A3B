@@ -134,6 +134,12 @@ MAP = {
     194: ('blocks/pumpkin_face_on.png', None, None),   # r224 南瓜灯（原版 pumpkin_face_on 雕刻脸）
     195: ('blocks/jukebox_side.png', None, None),      # r224 唱片机侧（原版 jukebox_side 木纹）
     196: ('blocks/jukebox_top.png', None, None),       # r224 唱片机顶（原版 jukebox_top 喇叭圆）
+    197: ('blocks/gold_block.png', None, None),          # r226 金块（原版 gold_block）
+    198: ('blocks/iron_block.png', None, None),          # r226 铁块（原版 iron_block）
+    199: ('blocks/diamond_block.png', None, None),       # r226 钻石块（原版 diamond_block）
+    200: ('blocks/coal_block.png', None, None),          # r226 煤块（原版 coal_block）
+    201: ('blocks/prismarine_bricks.png', None, None),   # r226 海晶砖（原版 prismarine_bricks）
+    202: ('blocks/cobblestone_mossy.png', None, None),   # r226 苔石（原版 cobblestone_mossy）
 }
 
 def median_opaque(px):
