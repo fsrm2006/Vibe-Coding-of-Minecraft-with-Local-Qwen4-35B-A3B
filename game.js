@@ -1953,7 +1953,10 @@ function faceAO(bx, by, bz, n) {
   };
 }
 
-const OCCLUDERS = new Set([37, 41]);   // 床/仙人掌不填满整格：不用作邻面遮挡剔除（否则它们周围出现洞、透视到地下）
+// 不填满整格的形状方块（栅栏/半砖/楼梯/床/仙人掌/花盆等）一律不参与邻面遮挡剔除——否则相邻方块朝向它的表面被误剔出现洞、透视到地下。
+// r230：由硬编码 {37,41}（仅床/仙人掌）改为按 shape 自动收集， fence(29)/楼梯(28)/花盆(82) 等遗漏不再发生；新加形状方块自动纳入。
+const OCCLUDERS = new Set();
+for (let _i = 1; _i < BLOCKS.length; _i++) if (BLOCKS[_i] && BLOCKS[_i].shape) OCCLUDERS.add(_i);
 const aoOcc = (id) => isOpaqueForAO(id) && !OCCLUDERS.has(id);   // AO 同样豁免床/仙人掌（否则床底出现阴影状暗区）
 const FN = [[0, 0, 1], [1, 0, 0], [0, 0, -1], [-1, 0, 0]];   // meta bits0-2 → 正面朝向向量
 function pushSub(target, x0, y0, z0, x1, y1, z1, tile, glowMul, x, y, z, tiles6) {
@@ -2233,7 +2236,7 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
     const jitter = 0.985 + hash3(x, y, z) * 0.03;   // r185：逐块亮度抖动 ±8%→±1.5%——旧版相邻草块侧面与泥土侧面因抖动忽明忽暗，断崖上「草与下面泥土的光线衔接」看着像断层
     for (const f of FACES) {
       const nb = get(x + f.norm[0], y + f.norm[1], z + f.norm[2]);
-      if (isOpaqueForAO(nb) && !OCCLUDERS.has(nb)) continue;      // 被不透明邻居遮挡（床/仙人掌不遮邻面，避免透洞）
+      if (isOpaqueForAO(nb) && !OCCLUDERS.has(nb)) continue;      // 仅满格不透明邻居才剔面；形状方块（栅栏/半砖/楼梯/梯子/花盆/床/仙人掌等，OCCLUDERS 按 shape 自动收集）不填满整格、不遮邻面，避免误剔透洞（r230）
       if ((transparent && (nb === id || (id === WATER && nb === 42))) || (id === 10 && nb === 10)) continue;   // 水/冰同类不画内面；水朝向海带格也剔内面（海带格自己补水体积，避免双重混合暗缝）；玻璃-玻璃剔面
       let tile = tileOf(def, f.dir);
       if (id === 32 || id === 33 || id === 70 || id === 71) {   // 熔炉/箱子/烟熏炉/高炉：正面朝向随摆放（meta bits0-2），顶=专属顶贴图、其余=侧面（新加同类方块只需 def.front/top/tile）

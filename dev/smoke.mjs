@@ -3544,6 +3544,19 @@ async function run() {
     console.log('ASSERT r156: 手持 2D 化（工具/门/火把/床/半砖/植物）· 熔炉/箱子/普通方块逐面立方体 · 遮挡豁免 · 箱子分面 ✓');
   }
 
+  // ---- r230 遮挡豁免系统性保险：所有「不填满整格的形状方块」必须在 OCCLUDERS（否则相邻方块面被误剔出现透视洞——栅栏/梯子/花盆 bug 根因）；OCCLUDERS 按 shape 自动收集，新形状方块自动纳入 ----
+  {
+    const occ = new Set(mc.occludersRef());
+    let nShape = 0;
+    for (let i = 1; i < mc.BLOCKS.length; i++) {
+      const b = mc.BLOCKS[i];
+      if (b && b.shape) { nShape++; if (!occ.has(i)) throw new Error('r230：形状方块 id ' + i + '（' + b.name + '）不在遮挡豁免名单，相邻面会被误剔出现透视洞'); }
+    }
+    if (!occ.has(29)) throw new Error('r230：栅栏(29)应在遮挡豁免名单');
+    if (nShape < 10) throw new Error('r230：形状方块数量异常（' + nShape + '）');
+    console.log('ASSERT r230：遮挡豁免名单自动覆盖全部 ' + nShape + ' 个形状方块（栅栏/梯子/花盆/半砖/楼梯/床/仙人掌等，邻面不再被误剔透视） ✓');
+  }
+
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----
   {
     mc.drainQueues();
