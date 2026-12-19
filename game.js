@@ -1191,8 +1191,8 @@ const PLANTS = [38, 39, 40, 42, 46, 47, 48, 51, 52];
 const CACTUS = 41;                 // 仙人掌：有窄碰撞体积，且原版生存碰到会掉血
 const isSolid = id => id !== AIR && id !== WATER && id !== 50 && id !== 25 && !PLANTS.includes(id);
 const isOpaqueForAO = id => id !== AIR && !(BLOCKS[id] && BLOCKS[id].transparent);
-const LEAVES = new Set([8, 22, 24]);   // r235 橡树(8)/白桦(22)/云杉(24)树叶【方块 id；对应贴图 tile 9/24/27，二者不同勿混】：树冠对「树叶/空气」邻居不剔面（渲染内面→浓密不单薄、从上往下看不再透视到地；原版 Fancy 同语义 MC-85132），仅对满格不透明非叶邻居剔面
-const faceCulled = nb => isOpaqueForAO(nb) && !OCCLUDERS.has(nb) && !LEAVES.has(nb);   // r235 剔面判定（抽成具名函数供建网格与回归断言共用）：仅「满格不透明且非叶」邻居剔面；树叶不剔面→树冠浓密不透空
+const LEAVES = new Set([8, 22, 24]);   // 橡树(8)/白桦(22)/云杉(24)树叶【方块 id；对应贴图 tile 9/24/27，二者不同勿混】。r237：faceCulled 不再豁免树叶——r236 起树叶已不透明（贴图孔洞填深绿），叶对叶内面剔除安全（树冠为封闭不透明壳，外观不变/不透视/不单薄）；此集保留作「树叶方块」标识（回归断言 leavesRef 用）
+const faceCulled = nb => isOpaqueForAO(nb) && !OCCLUDERS.has(nb);   // r237 剔面判定（抽成具名函数供建网格与回归断言共用）：满格不透明邻居剔面。r236 起树叶已不透明（贴图孔洞填深绿），叶对叶内面剔除安全——树冠成为封闭不透明壳（外观不变、不透视、不单薄），内面本就被深度遮挡→剔除省 2~4× 树叶三角形并加速建网格；叶对空气面保留=壳面密封
 // 不规则方块的 AABB 列表（单位格坐标 [x0,y0,z0,x1,y1,z1]）；门打开时无碰撞
 function boxesOf(id, m, x, y, z) {
   const def = BLOCKS[id];
@@ -1940,6 +1940,7 @@ function faceUV(f, c) {
   return [f.norm[0] !== 0 ? c[2] : c[0], c[1]];        // 侧面：u = 水平轴，v = y
 }
 const shade = { '1,0,0': 0.86, '-1,0,0': 0.74, '0,1,0': 1.0, '0,-1,0': 0.62, '0,0,1': 0.94, '0,0,-1': 0.80 };
+for (const f of FACES) f.shade = shade[f.norm.join(',')];   // r237：预计算每面亮度缓存到面对象——建网格热路径（pushSub/pushSubRot/pushKelpWater/主循环 4 处）每面一次的字符串拼接+哈希查找改为直接取属性；FACES 静态、载入时算一次
 const AO_LEVELS = [0.6, 0.78, 0.92, 1.0];   // r181：0.42/0.68/0.86 → 软化——原版 AO 偏强，断面台阶处「表层亮下层黑」太突兀
 
 let sky = { scale: 1, tint: [1, 1, 1] };
@@ -1977,7 +1978,7 @@ function pushSub(target, x0, y0, z0, x1, y1, z1, tile, glowMul, x, y, z, tiles6)
   for (let fi = 0; fi < FACES.length; fi++) {
     const f = FACES[fi];
     const t = tiles6 ? tiles6[fi] : tile;
-    const base = shade[f.norm.join(',')] * glowMul;
+    const base = f.shade * glowMul;
     for (let i = 0; i < 4; i++) {
       const c = f.corners[i];
       target.pos.push(x0 + (x1 - x0) * c[0], y0 + (y1 - y0) * c[1], z0 + (z1 - z0) * c[2]);
@@ -1996,7 +1997,7 @@ function pushKelpWater(target, x, y, z) {
     const f = FACES[fi];
     const nb = get(x + f.norm[0], y + f.norm[1], z + f.norm[2]);
     if (nb === WATER || nb === 42) continue;   // 邻格是水/海带 → 内面剔除（与水体连成一片）
-    const base = shade[f.norm.join(',')];
+    const base = f.shade;
     for (let i = 0; i < 4; i++) {
       const c = f.corners[i];
       target.pos.push(x + c[0], y + c[1], z + c[2]);
@@ -2023,7 +2024,7 @@ function pushSubRot(target, b, tile, glowMul, x, y, z, axis, ang, offX, offZ, of
   };
   for (let fi = 0; fi < FACES.length; fi++) {
     const f = FACES[fi];
-    const base = shade[f.norm.join(',')] * glowMul;
+    const base = f.shade * glowMul;
     for (let i = 0; i < 4; i++) {
       const c = f.corners[i], p = rot(c), uvv = faceUV(f, c);
       target.pos.push(p[0], p[1], p[2]);
@@ -2240,7 +2241,7 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
     const jitter = 0.985 + hash3(x, y, z) * 0.03;   // r185：逐块亮度抖动 ±8%→±1.5%——旧版相邻草块侧面与泥土侧面因抖动忽明忽暗，断崖上「草与下面泥土的光线衔接」看着像断层
     for (const f of FACES) {
       const nb = get(x + f.norm[0], y + f.norm[1], z + f.norm[2]);
-      if (faceCulled(nb)) continue;      // r235 剔面判定见 faceCulled()：仅满格不透明「非叶」邻居剔面；树叶之间不剔面（内面照常渲染→树冠浓密、不透空，原版 MC-85132），实心方块贴树叶也照常渲染面（透过叶洞可见树干）
+      if (faceCulled(nb)) continue;      // r237 剔面判定见 faceCulled()：满格不透明邻居剔面；树叶已不透明（r236），叶对叶内面被剔（树冠=封闭不透明壳，不透视/不单薄，内面本被深度遮挡），叶对空气面保留=壳面密封
       if ((transparent && (nb === id || (id === WATER && nb === 42))) || (id === 10 && nb === 10)) continue;   // 水/冰同类不画内面；水朝向海带格也剔内面（海带格自己补水体积，避免双重混合暗缝）；玻璃-玻璃剔面
       let tile = tileOf(def, f.dir);
       if (id === 32 || id === 33 || id === 70 || id === 71) {   // 熔炉/箱子/烟熏炉/高炉：正面朝向随摆放（meta bits0-2），顶=专属顶贴图、其余=侧面（新加同类方块只需 def.front/top/tile）
@@ -2249,7 +2250,7 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
       }
       const lit = id === 32 && furnaceLit(x, y, z);          // 燃烧中的熔炉：只有炉口换点燃贴图
       if (lit && tile === 41) tile = 42;
-      const base = shade[f.norm.join(',')] * jitter;
+      const base = f.shade * jitter;
       const em = !!LIGHT_SRC[id] || lit;
       const glowMul = em ? 1.3 : 1;
       const nbPos = [x + f.norm[0], y + f.norm[1], z + f.norm[2]];

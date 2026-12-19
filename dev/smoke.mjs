@@ -3733,17 +3733,16 @@ async function run() {
   }
 
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----
-  // ---- r235 树叶：原版 cutout 贴图 + 叶对叶不剔面（树冠浓密/从上往下不透空）----
+  // ---- r237 树叶：不透明贴图（r236 孔洞填深绿）+ 叶对叶内面剔除（树冠=封闭不透明壳，不透视/不单薄，省 2~4× 三角形）----
   {
     const lv = mc.leavesRef();
-    if (lv.length !== 3 || !lv.includes(8) || !lv.includes(22) || !lv.includes(24)) throw new Error('r235：LEAVES 应为橡树8/白桦22/云杉24（方块 id）：' + JSON.stringify(lv));
+    if (lv.length !== 3 || !lv.includes(8) || !lv.includes(22) || !lv.includes(24)) throw new Error('r237：LEAVES 应为橡树8/白桦22/云杉24（方块 id）：' + JSON.stringify(lv));
     const fc = mc.faceCulledRef;   // 钩子直接暴露函数本体（非 getter），取引用而非调用
-    if (fc(8)) throw new Error('r235：橡树叶对叶面不可剔（内面渲染→树冠浓密，否则单层壳显薄+透视）');
-    if (fc(22) || fc(24)) throw new Error('r235：桦/云杉叶对叶面不可剔');
-    if (fc(0)) throw new Error('r235：对空气的面不可剔');
-    if (!fc(3)) throw new Error('r235：对满格不透明石头的面应剔');
-    for (const id of [8, 22, 24]) if (mc.DEF[id] && mc.DEF[id].transparent) throw new Error('r235：树叶 ' + id + ' 不应带 transparent 标志（走 opaque 桶 alphaTest cutout，而非 translucent 混合）');
-    console.log('ASSERT r235：LEAVES={8,22,24}（方块 id）、叶对叶/空气面不剔（浓密不透空）、石头面剔、树叶走 cutout 非混合 ✓');
+    if (!fc(8) || !fc(22) || !fc(24)) throw new Error('r237：叶对叶面应剔（树叶已不透明 r236，内面被深度遮挡→剔除省三角形，树冠仍封闭不透视/不单薄）');
+    if (fc(0)) throw new Error('r237：对空气的面不可剔（树冠壳面须密封，否则透视到地下）');
+    if (!fc(3)) throw new Error('r237：对满格不透明石头的面应剔');
+    for (const id of [8, 22, 24]) if (mc.DEF[id] && mc.DEF[id].transparent) throw new Error('r237：树叶 ' + id + ' 不应带 transparent 标志（opaque 桶，贴图孔洞 r236 已填深绿=不透明）');
+    console.log('ASSERT r237：LEAVES={8,22,24}、叶对叶面剔（不透明壳不透视）、空气面不剔（壳密封）、石头面剔、树叶不透明非混合 ✓');
   }
 
   {
