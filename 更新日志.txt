@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r234）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r235）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -616,3 +616,11 @@ r234（原版优化：爆炸重力沉降 + 重力支撑对齐 isSolid）
 - Bug① 爆炸无重力沉降：explodeAt（game.js:3736，TNT/连锁共用）与 creeperExplode（game.js:3680）用 setBlock 毁块，却漏调 gravityAfterRemoval → 爆坑正上方的沙(5)/砂砾(14)悬空不落，与 r233 挖掘路径（finishBreak:5241 已调 gravityAfterRemoval）及原版「爆炸后上方重力块下落」不一致。修复：两函数各加 destroyed[] 收集被毁格，三重循环结束后统一 gravityAfterRemoval 沉降（creeper 在 touch 前、explodeAt 在 touch 后）。
 - Bug② 重力支撑面失配：gravSupport（game.js:5980）原判定「非空气/水/岩浆即为落地支撑」，但 isSolid（game.js:1192）还排除火把(25)与植物(PLANTS) → 沙会落在火把/植物顶悬空，而非穿过它们落到实体面。修复：gravSupport 直接对齐 isSolid，沙/砂砾只落在实体方块上（原版一致）。
 - 断言：smoke 加 r234 块——爆炸重力（小功率 R=0.9 确定性：爆心格 self 必毁、正上方沙 d=1>R 确定性存活→失支撑下落填补爆心，旧版悬空）+ 重力支撑对齐（破支撑后沙穿过火把格落到其位，旧版误判火把为支撑致沙悬空浮顶）；回归 smoke PASS（exit 0，fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r234。
+
+r235（树叶原版化：原版贴图染色 + 剔面重构浓密树冠、从上往下不透视）
+- 用户要求（m30846）：把所有树叶替换成原版材质、重构树叶处理，实现透明效果但不显薄薄一层、且从上往下看能透视地下（此前反复犯过的 bug），兼顾性能。
+- 根因：旧 mesher 剔面条件 isOpaqueForAO(nb) 把「透明」的树叶当非不透明 → 相邻叶块之间所有面都绘制，且树叶贴图原被 flatten 压平为不透明（无 cutout 孔洞）→ 树冠呈「实心色厚壁」、从上往下叶层与下方地表叠成不透光面造成「透视/贴地」假象。原版 Minecraft Fancy 树叶用 cutout（alphaTest）+ 叶间面渲染，既浓密又正确透光。
+- 修复① 剔面重构（game.js:1195）：抽具名函数 faceCulled(nb) = isOpaqueForAO(nb) && !OCCLUDERS.has(nb) && !LEAVES.has(nb)；LEAVES = 橡树(8)/白桦(22)/云杉(24) 方块 id。叶对叶/叶对空气面不剔（渲染内面→浓密），仅满格不透明非叶邻居剔面（性能不损）。mesher 建面循环（game.js:2243）改用。
+- 修复② 树叶贴图（pack_gen.py tiles 9/24/27）：'flatten'（压平不透明、无孔）→ 'tintn'（亮度保持染色、保留原版 cutout 孔洞），橡树=绿(124,190,70)/白桦=黄绿(150,190,80)/云杉=暗绿(90,140,60)染色；叶材质走 opaque 桶 alphaTest cutout（非 transparent 标志、不混合）。
+- 关键教训：LEAVES 这类方块 id 集合必须用 BLOCKS 数组 index（worldgen:1597 leafId / DROP_MAP:5249 佐证），勿混贴图 tile id（9/24/27）——首版误用 tile id 致仅云杉(24 巧合命中)生效、橡树/白桦仍被剔。
+- 断言：smoke 加 r235 块（LEAVES={8,22,24} + faceCulled 判定：叶对叶/空气面不剔、石头面剔 + 树叶无 transparent 标志）；回归 smoke 连跑 3 次 PASS（exit 0、fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r235。

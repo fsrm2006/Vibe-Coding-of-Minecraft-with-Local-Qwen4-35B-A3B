@@ -1191,6 +1191,8 @@ const PLANTS = [38, 39, 40, 42, 46, 47, 48, 51, 52];
 const CACTUS = 41;                 // 仙人掌：有窄碰撞体积，且原版生存碰到会掉血
 const isSolid = id => id !== AIR && id !== WATER && id !== 50 && id !== 25 && !PLANTS.includes(id);
 const isOpaqueForAO = id => id !== AIR && !(BLOCKS[id] && BLOCKS[id].transparent);
+const LEAVES = new Set([8, 22, 24]);   // r235 橡树(8)/白桦(22)/云杉(24)树叶【方块 id；对应贴图 tile 9/24/27，二者不同勿混】：树冠对「树叶/空气」邻居不剔面（渲染内面→浓密不单薄、从上往下看不再透视到地；原版 Fancy 同语义 MC-85132），仅对满格不透明非叶邻居剔面
+const faceCulled = nb => isOpaqueForAO(nb) && !OCCLUDERS.has(nb) && !LEAVES.has(nb);   // r235 剔面判定（抽成具名函数供建网格与回归断言共用）：仅「满格不透明且非叶」邻居剔面；树叶不剔面→树冠浓密不透空
 // 不规则方块的 AABB 列表（单位格坐标 [x0,y0,z0,x1,y1,z1]）；门打开时无碰撞
 function boxesOf(id, m, x, y, z) {
   const def = BLOCKS[id];
@@ -2238,7 +2240,7 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
     const jitter = 0.985 + hash3(x, y, z) * 0.03;   // r185：逐块亮度抖动 ±8%→±1.5%——旧版相邻草块侧面与泥土侧面因抖动忽明忽暗，断崖上「草与下面泥土的光线衔接」看着像断层
     for (const f of FACES) {
       const nb = get(x + f.norm[0], y + f.norm[1], z + f.norm[2]);
-      if (isOpaqueForAO(nb) && !OCCLUDERS.has(nb)) continue;      // 仅满格不透明邻居才剔面；形状方块（栅栏/半砖/楼梯/梯子/花盆/床/仙人掌等，OCCLUDERS 按 shape 自动收集）不填满整格、不遮邻面，避免误剔透洞（r230）
+      if (faceCulled(nb)) continue;      // r235 剔面判定见 faceCulled()：仅满格不透明「非叶」邻居剔面；树叶之间不剔面（内面照常渲染→树冠浓密、不透空，原版 MC-85132），实心方块贴树叶也照常渲染面（透过叶洞可见树干）
       if ((transparent && (nb === id || (id === WATER && nb === 42))) || (id === 10 && nb === 10)) continue;   // 水/冰同类不画内面；水朝向海带格也剔内面（海带格自己补水体积，避免双重混合暗缝）；玻璃-玻璃剔面
       let tile = tileOf(def, f.dir);
       if (id === 32 || id === 33 || id === 70 || id === 71) {   // 熔炉/箱子/烟熏炉/高炉：正面朝向随摆放（meta bits0-2），顶=专属顶贴图、其余=侧面（新加同类方块只需 def.front/top/tile）
@@ -7446,6 +7448,7 @@ window.__mc = {
   // A 档新增：手持视图 / 天气 / 破坏粒子 / 水下视效 / 镜头感 / F3 / 成就
   handSceneRef: () => handScene, handCamRef: () => handCam, armGroupRef: () => armGroup, handMeshRef: () => handMesh,
   handFlatRef: () => handFlat, occludersRef: () => [...OCCLUDERS],
+  leavesRef: () => [...LEAVES], faceCulledRef: faceCulled,   // r235：树叶集合 + 剔面判定（回归断言用）
   swingTRef: () => swingT, lastHandIdRef: () => lastHandId, buildHandMesh, updateHandView,
   weatherRef: () => weather, setWeather: w => { weather = w; applyWeather(); lightningT = (w === 'rain' || w === 'storm') ? 8 + Math.random() * 15 : 0; }, weatherTRef: () => weatherT, setWeatherT: v => { weatherT = v; },   // r214：进雨/雷暴后 8~23s 才落第一道闪电（原版语义；旧版 lightningT 初值 0 导致进雨帧立即雷击伤生物，测试 flake 根因）
   rainMeshRef: () => rainMesh, snowMeshRef: () => snowMesh, updateWeatherFx,

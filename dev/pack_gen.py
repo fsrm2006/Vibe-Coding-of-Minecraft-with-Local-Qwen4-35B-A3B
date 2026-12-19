@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """从原版材质包_1.12.2.zip 生成 minecraft/textures.js（PACK_TEX：tile 下标 → data URI）
-预处理：草顶/杂草灰度染色、草侧檐部绿色重映射、树叶/水/冰/门透明像素压平、床毯/床脚裁剪。
+预处理：草顶/杂草灰度染色、草侧檐部绿色重映射、树叶灰度染色（保留透明孔洞→cutout 镂空，树冠浓密由建网格 LEAVES 不剔叶保证）、水/冰/门透明像素压平、床毯/床脚裁剪。
 另生成拼图预览 %TEMP%\\mc_preview_atlas_pack.png 供视觉核对。"""
 import base64, io, os, zipfile
 from PIL import Image
@@ -23,7 +23,7 @@ MAP = {
     6:  ('blocks/planks_oak.png', None, None),
     7:  ('blocks/log_oak.png', None, None),
     8:  ('blocks/log_oak_top.png', None, None),
-    9:  ('blocks/leaves_oak.png', 'leafproc', (90, 148, 64)),
+    9:  ('blocks/leaves_oak.png', 'tintn', (112, 170, 72)),   # r235：原版灰度叶贴图染色 + 保留透明孔洞（cutout 镂空）；树冠浓密不透空由建网格保证（game.js LEAVES 不剔叶面）
     10: ('blocks/glass.png', None, None),
     11: ('blocks/brick.png', None, None),
     12: ('blocks/water_still.png', 'crop0', None),
@@ -38,10 +38,10 @@ MAP = {
     21: ('blocks/iron_ore.png', None, None),
     22: ('blocks/log_birch.png', 'soft', 0.5),
     23: ('blocks/log_birch_top.png', None, None),
-    24: ('blocks/leaves_birch.png', 'leafproc', (126, 174, 82)),
+    24: ('blocks/leaves_birch.png', 'tintn', (142, 188, 96)),   # r235：桦树叶染色（黄绿）+ 保留孔洞
     25: ('blocks/log_spruce.png', None, None),
     26: ('blocks/log_spruce_top.png', None, None),
-    27: ('blocks/leaves_spruce.png', 'leafproc', (70, 112, 62)),
+    27: ('blocks/leaves_spruce.png', 'tintn', (86, 128, 82)),   # r235：云杉树叶染色（暗绿）+ 保留孔洞
     28: ('items/apple.png', None, None),
     29: ('items/porkchop_raw.png', None, None),
     # 30 火把图标：r229 改用程序化 makeTile case 30（黄色→淡黄火焰头），不再用原版 torch_on.png（偏橙）——用户要求火把头黄色基调
