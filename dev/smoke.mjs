@@ -3705,6 +3705,33 @@ async function run() {
     console.log('ASSERT r233：下落暴击 1.5×（铁剑 ' + swordDmg + '→' + expCrit + '）、地面普攻 ' + swordDmg + ' ✓');
   }
 
+  // ---- r234 爆炸重力沉降：炸毁支撑格后上方沙/砂砾应下落（原版一致；旧版 explodeAt/creeperExplode 漏调 gravityAfterRemoval 致沙悬空浮在爆坑上）----
+  {
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));   // 清生物
+    const gx = Math.floor(mc.pos.x) + 40, gz = Math.floor(mc.pos.z) + 8, gy = Math.floor(mc.pos.y) + 8;   // 空中隔离列（自带地板，避开 r233 列与地形）
+    // 例1：爆炸——史诗中心(石头)必被炸毁，正上方沙因 d=1>R 确定性存活，应失支撑下落填补爆心
+    mc.setBlock(gx, gy - 1, gz, 3, 0);    // 地板（石头，落地支撑面）
+    mc.setBlock(gx, gy, gz, 3, 0);        // 史诗中心（石头，self 必毁）
+    mc.setBlock(gx, gy + 1, gz, 5, 0);    // 沙（正上方，d=1>R=0.9 不受爆炸随机波及）
+    mc.setBlock(gx, gy + 2, gz, 0, 0);    // 空气
+    mc.explodeAtRef(gx + 0.5, gy + 0.5, gz + 0.5, 0.3);   // 小功率 R=0.9：仅史诗中心(d=0)在范围内→确定性
+    pump(2);
+    if (mc.get(gx, gy, gz) !== 5) throw new Error('r234：爆炸炸毁支撑后沙应下落填补爆心，实际=' + mc.get(gx, gy, gz));
+    if (mc.get(gx, gy + 1, gz) !== 0) throw new Error('r234：爆炸后沙原格应为空气');
+    // 例2：重力支撑对齐 isSolid——沙穿过火把下落（旧版 gravSupport 误把火把当支撑，沙悬空浮在火把顶）
+    const gx2 = gx + 4;
+    mc.setBlock(gx2, gy, gz, 3, 0);       // 地板（石头，最终落地支撑）
+    mc.setBlock(gx2, gy + 1, gz, 25, 0);  // 火把（非实体支撑，isSolid=false）
+    mc.setBlock(gx2, gy + 2, gz, 3, 0);   // 支撑（石头）
+    mc.setBlock(gx2, gy + 3, gz, 5, 0);   // 沙
+    mc.tryBreak({ x: gx2, y: gy + 2, z: gz }); pump(2);   // 破支撑→沙下落，穿过已破格与火把格，落到 gy+1
+    if (mc.get(gx2, gy + 1, gz) !== 5) throw new Error('r234：沙应穿过火把落到其格（gravSupport=isSolid），实际=' + mc.get(gx2, gy + 1, gz));
+    if (mc.get(gx2, gy + 2, gz) !== 0 || mc.get(gx2, gy + 3, gz) !== 0) throw new Error('r234：沙下落路径格应为空气');
+    // 清理
+    for (const cx of [gx, gx2]) for (let dy = -1; dy <= 3; dy++) mc.setBlock(cx, gy + dy, gz, 0, 0);
+    console.log('ASSERT r234：爆炸后沙失支撑下落 + 重力支撑对齐 isSolid（沙穿火把不悬空）✓');
+  }
+
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----
   {
     mc.drainQueues();

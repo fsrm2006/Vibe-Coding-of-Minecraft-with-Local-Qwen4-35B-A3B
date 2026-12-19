@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r233）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r234）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -610,3 +610,9 @@ r233（原版优化：暴击系统 + 重力方块沙/砂砾）
 - 重力方块：沙(5)/砂砾(14) 下方失去支撑即下落。GRAVITY_BLOCKS=Set{5,14} + gravSupport（非空气/水/岩浆为落地支撑面）+ dropGravityStack（瞬时沉降：连续栈自底向上捕获保序→清旧位→置新位，setBlock 联动水流/网格/光照）+ gravityAfterRemoval（finishBreak:5232 钩子查正上方格，含玩家列守卫防压身）。仅玩家挖掘触发、世界生成不触发（避免生成期连锁）。
 - 测试钩子：__mc 加 setOnGround/inWaterRef（暴击断言用）；顺带修正 smoke「铁剑伤害 5」旧注释错误（实为 6，game.js:1134），暴击断言改动态读 mc.ITEMS[232].tool.damage 防硬编码脆。
 - 断言：smoke 加 r233 块——重力（单块沙落 1 格/双砂砾栈保序/石头不下落）+ 暴击（下落 1.5× 铁剑 6→9、地面普攻 6、暴击>普攻）；回归 smoke PASS（exit 0，fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r233。
+
+r234（原版优化：爆炸重力沉降 + 重力支撑对齐 isSolid）
+- 用户持续目标（m30653）：「继续仔细优化现有内容，查找bug」。详查 r233 重力方块与爆炸/支撑面的交互，发现并修复两处与原版不一致的 bug。
+- Bug① 爆炸无重力沉降：explodeAt（game.js:3736，TNT/连锁共用）与 creeperExplode（game.js:3680）用 setBlock 毁块，却漏调 gravityAfterRemoval → 爆坑正上方的沙(5)/砂砾(14)悬空不落，与 r233 挖掘路径（finishBreak:5241 已调 gravityAfterRemoval）及原版「爆炸后上方重力块下落」不一致。修复：两函数各加 destroyed[] 收集被毁格，三重循环结束后统一 gravityAfterRemoval 沉降（creeper 在 touch 前、explodeAt 在 touch 后）。
+- Bug② 重力支撑面失配：gravSupport（game.js:5980）原判定「非空气/水/岩浆即为落地支撑」，但 isSolid（game.js:1192）还排除火把(25)与植物(PLANTS) → 沙会落在火把/植物顶悬空，而非穿过它们落到实体面。修复：gravSupport 直接对齐 isSolid，沙/砂砾只落在实体方块上（原版一致）。
+- 断言：smoke 加 r234 块——爆炸重力（小功率 R=0.9 确定性：爆心格 self 必毁、正上方沙 d=1>R 确定性存活→失支撑下落填补爆心，旧版悬空）+ 重力支撑对齐（破支撑后沙穿过火把格落到其位，旧版误判火把为支撑致沙悬空浮顶）；回归 smoke PASS（exit 0，fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r234。

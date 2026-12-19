@@ -6,7 +6,7 @@
 
 双击即玩 · 离线可用 · 零外部资源 · 无限流式世界
 
-`构建 r232` · `Three.js 渲染` · `Web Worker 地形预生成` · `WebAudio 合成音效` · `C418 情境 BGM` · `120+ 回归断言`
+`构建 r234` · `Three.js 渲染` · `Web Worker 地形预生成` · `WebAudio 合成音效` · `C418 情境 BGM` · `120+ 回归断言`
 
 </div>
 
@@ -460,7 +460,7 @@ python minecraft/dev/pack_verify.py # 解码校验关键 tile 平均色与透明
 
 <div align="center">
 
-**MiniCraft** · 网页版「我的世界」 · 构建 r232
+**MiniCraft** · 网页版「我的世界」 · 构建 r234
 
 纯前端实现 · 无后端 · 无构建 · 双击即玩
 

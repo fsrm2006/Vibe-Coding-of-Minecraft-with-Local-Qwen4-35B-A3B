@@ -3680,13 +3680,16 @@ let mobSpawnT = 0;
 function creeperExplode(m) {
   const cx = Math.floor(m.pos.x), cy = Math.floor(m.pos.y), cz = Math.floor(m.pos.z);
   const R = 2.6;
+  const destroyed = [];   // r234：记录被炸毁的格子，爆炸后统一做重力沉降
   for (let x = cx - 3; x <= cx + 3; x++) for (let y = cy - 2; y <= cy + 2; y++) for (let z = cz - 3; z <= cz + 3; z++) {
     const id = get(x, y, z);
     if (id === 0 || id === 12) continue;   // 空气/基岩豁免
     if (Math.hypot(x - m.pos.x, y - m.pos.y, z - m.pos.z) > R) continue;
     setBlock(x, y, z, 0);
+    destroyed.push([x, y, z]);
     if (Math.random() < 0.3) spawnItem(id, 1, x + 0.5, y + 0.5, z + 0.5);
   }
+  for (const [gx2, gy2, gz2] of destroyed) gravityAfterRemoval(gx2, gy2, gz2);   // r234：爆炸后重力沉降（沙/砂砾失支撑下落，原版一致）
   touch(cx, cy, cz, 9);                    // 一次性重光照+网格队列（逐块 touch 会卡）
   const pd = Math.hypot(pos.x - m.pos.x, pos.y - m.pos.y, pos.z - m.pos.z);
   if (pd < 4.5) { damagePlayer(Math.max(1, Math.ceil(9 * (1 - pd / 4.5))), '被苦力怕炸死'); knockPlayerAway(m.pos.x, m.pos.z); }
@@ -3732,6 +3735,7 @@ function spillContainer(id, x, y, z) {   // r208 bug②：容器被毁时内容�
 }
 function explodeAt(ex, ey, ez, power) {
   const R = power + 0.6;
+  const destroyed = [];   // r234：记录被炸毁的格子，爆炸后统一做重力沉降
   for (let x = Math.floor(ex - R); x <= Math.floor(ex + R); x++)
     for (let y = Math.floor(ey - R); y <= Math.floor(ey + R); y++)
       for (let z = Math.floor(ez - R); z <= Math.floor(ez + R); z++) {
@@ -3752,9 +3756,11 @@ function explodeAt(ex, ey, ez, power) {
           }
           if (id === 31 || id === 32 || id === 33 || id === 70 || id === 71) spillContainer(id, x, y, z);   // r208 bug②：容器内物品散落（同挖掘语义），避免孤儿 Map 残留/幽灵复活；r218 加变体炉
           setBlock(x, y, z, 0);
+          destroyed.push([x, y, z]);
           if (Math.random() < 0.3) spawnItem(id, 1, x + 0.5, y + 0.5, z + 0.5);
         }
       }
+  for (const [gx2, gy2, gz2] of destroyed) gravityAfterRemoval(gx2, gy2, gz2);   // r234：爆炸后重力沉降（沙/砂砾失支撑下落，原版一致）
   touch(Math.floor(ex), Math.floor(ey), Math.floor(ez), Math.ceil(R) + 2);
   const pd = Math.hypot(pos.x - ex, pos.y - ey, pos.z - ez);
   if (pd < R + 2) { if (damagePlayer(Math.max(1, Math.ceil(power * 2 * (1 - pd / (R + 2)))), '被 TNT 炸死')) knockPlayerAway(ex, ez); }   // r208 bug③：创意模式免击退（damagePlayer 返回 false）
@@ -5971,7 +5977,7 @@ function touch(x, y, z, R = 17) {
 
 // ---------- r233 重力方块（原版：沙/砂砾下方失去支撑即下落；瞬时沉降、无下落实体、仅玩家挖掘触发，世界生成不触发） ----------
 const GRAVITY_BLOCKS = new Set([5, 14]);                                          // 沙子(5) / 砂砾(14)
-const gravSupport = (id) => id !== AIR && id !== WATER && id !== 50;              // 非空气/水/岩浆 = 可承重的落地支撑面
+const gravSupport = isSolid;   // r234：重力支撑对齐 isSolid——沙/砂砾穿过火把(25)/植物下落、只落在实体方块上（原版一致；旧版漏排火把/植物导致沙悬空浮在火把上）
 function dropGravityStack(x, yStart, z) {
   if (!inY(yStart) || !GRAVITY_BLOCKS.has(get(x, yStart, z))) return;
   let top = yStart;
