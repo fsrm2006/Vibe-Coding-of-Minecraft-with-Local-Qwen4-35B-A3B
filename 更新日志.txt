@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r235）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r236）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -624,3 +624,10 @@ r235（树叶原版化：原版贴图染色 + 剔面重构浓密树冠、从上�
 - 修复② 树叶贴图（pack_gen.py tiles 9/24/27）：'flatten'（压平不透明、无孔）→ 'tintn'（亮度保持染色、保留原版 cutout 孔洞），橡树=绿(124,190,70)/白桦=黄绿(150,190,80)/云杉=暗绿(90,140,60)染色；叶材质走 opaque 桶 alphaTest cutout（非 transparent 标志、不混合）。
 - 关键教训：LEAVES 这类方块 id 集合必须用 BLOCKS 数组 index（worldgen:1597 leafId / DROP_MAP:5249 佐证），勿混贴图 tile id（9/24/27）——首版误用 tile id 致仅云杉(24 巧合命中)生效、橡树/白桦仍被剔。
 - 断言：smoke 加 r235 块（LEAVES={8,22,24} + faceCulled 判定：叶对叶/空气面不剔、石头面剔 + 树叶无 transparent 标志）；回归 smoke 连跑 3 次 PASS（exit 0、fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r235。
+r236（树叶不透明化：原版贴图孔洞填深绿，彻底杜绝从上往下透视 + 截图验证模式）
+- 用户持续目标（m30846→m31348）：树叶用原版材质、浓密不单薄、从上往下看不透视地下、兼顾性能。r235 cutout 版仍存孔洞透视隐患（用户「怎么修都修不好」），本轮用原版官方「不透明树叶」思路彻底解决。
+- 决策依据（web 搜索核实）：Minecraft Wiki 图像设置——Fast=不透明树叶 / Fancy=透明树叶；MC 1.21.11「See-Through Leaves」关闭时「叶缝变深绿而非黑」；「Fast Leaves」资源包=「solid leaves without transparency」。原版自己的不透视方案=不透明树叶+深绿填缝。
+- 实现（dev/pack_gen.py）：新增 leaf_opaque(im, col)——tint_norm 染色后把 alpha<128 的孔洞像素填深绿（col*0.45 + 按 col 播种的确定性抖动 ±9，同 tile 可复现）；处理循环加 'leafop' 分支；MAP tile 9/24/27（橡/桦/云杉叶）'tintn'→'leafop'。textures.js 重生成（170 tiles、无 MISSING），程序化校验 tile 9/24/27 透明像素=0（全不透明、保留深绿底+亮绿簇的原版叶纹理外观）。
+- 效果：树叶全不透明（无 cutout 孔洞）→ 任何角度（含从上往下）都不透视；树冠浓密实心（原版 Fast/Fast Leaves 观感）、不单薄；仍是原版叶贴图染色（深绿底+亮绿簇）保留原版外观。faceCulled 维持不变（叶对叶面仍不剔，浓密稳妥）。
+- 验证脚手架（game.js:7483，hash 门控 #shot=side|top、临时不影响正常游玩）：出生点上方建悬浮测试树（金块平台 5×5 作透视标记 + 橡木树干 + 四层树冠），relightAll+rebuildAll 同步光照网格化+相机定位+隐 overlay。headless Edge 截图核验：俯视树冠无金块透出（不透视达标）、侧视浓密体积树冠不单薄、56~62 FPS。
+- 断言：smoke PASS（exit 0、fps 62，含 r235 树叶断言——不透明化未破坏任何断言）+ probe ALL EDGE OK + probe-ui OK；构建号 r236。

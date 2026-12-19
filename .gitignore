@@ -9,6 +9,10 @@ Thumbs.db
 *.log
 %TEMP%/*
 mc_preview_atlas_pack.png
+# 截图验证产物（树叶验证用临时截图，不入仓库）
+mc_dbg.png
+mc_leaf_side.png
+dev/_leaf_preview.png
 
 # 存档导出（本地游戏数据，不入仓库）
 save/

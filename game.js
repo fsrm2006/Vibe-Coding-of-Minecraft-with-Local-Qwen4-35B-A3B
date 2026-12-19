@@ -7478,4 +7478,48 @@ window.__mc = {
   camRef: () => ({ p: [camera.position.x, camera.position.y, camera.position.z], r: [camera.rotation.x, camera.rotation.y, camera.rotation.order] }),   // r209 DBG：相机位姿（smoke 几何断言用）
   useFlowerPotRef: useFlowerPot, lightSrcRef: (id) => LIGHT_SRC[id] || 0,   // r223：花盆/光源测试钩子
 };
+
+// ---------- r235 截图验证模式（临时、hash 门控、不影响正常游玩） ----------
+// #shot=side：出生点附近就近找一块干地建测试橡树，相机正东 7 格水平朝西看树冠侧面（验证树叶侧视浓度）
+// #shot=top ：同一棵树，相机正上方俯视（验证树冠不透视到地面）
+// 同步 setDay + relightAll + rebuildAll，保证首帧渲染前世界与测试树已完整光照/网格化。
+(() => {
+  const mm = /#shot=(side|top)/.exec((typeof location !== 'undefined' && location.hash) || '');
+  if (!mm) return;
+  try {
+    setDay(true);                                          // 明亮白天（dayTicks=5000，sunElev 高位）
+    // 受控测试场景：在出生点上方空中建「悬浮」测试树，完全不受地形/随机种子影响，几何可精确预测。
+    // 结构：金块平台(5×5，id86 亮黄·透视标记) + 树干 + 树冠（下两层实心 5×5 与金块平台对齐、上两层切角/3×3 圆润）。
+    // 俯视图判定：能看见金块 = 树冠有真实破洞透视到地（bug）；只看见树叶 = 树冠遮视（达标）。
+    const bx = Math.floor(pos.x) + 8, bz = Math.floor(pos.z);
+    const YB = solidSurfaceTop(bx, bz) + 12;               // 悬空于当地地表上方 12 格（避开地形/自然树干扰）
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) setBlock(bx + dx, YB, bz + dz, 86, 0);   // 金块平台 5×5
+    for (let i = 1; i <= 5; i++) setBlock(bx, YB + i, bz, 7, 0);   // 树干：橡木原木 id7
+    const L = (y, r, cut) => {
+      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) {
+        if (cut && Math.abs(dx) === r && Math.abs(dz) === r) continue;
+        if (get(bx + dx, y, bz + dz) === 0) setBlock(bx + dx, y, bz + dz, 8, 0);   // 橡树树叶 id8，只填空气（保树干）
+      }
+    };
+    L(YB + 5, 2, false);   // 实心 5×5（与金块平台投影对齐，无角隙）
+    L(YB + 6, 2, false);   // 实心 5×5
+    L(YB + 7, 2, true);    // 切四角 → 圆润过渡
+    L(YB + 8, 1, false);   // 3×3 树冠顶
+    relightAll();                                          // 同步全量光照（含测试树）
+    rebuildAll();                                          // 同步全量网格化 + applyLight(true) 立即上色
+    pendingMesh.clear();                                   // 已全量网格化，清队列防主循环重复重建
+    const topY = YB + 8;
+    if (mm[1] === 'top') {
+      camera.position.set(bx + 0.5, topY + 8, bz + 0.5);
+      camera.rotation.set(-Math.PI / 2, 0, 0);             // YXZ：pitch -90° = 垂直朝下看树冠顶（金块在正下方）
+    } else {
+      camera.position.set(bx + 6, YB + 6 + 0.5, bz + 0.5);
+      camera.rotation.set(0, Math.PI / 2, 0);              // YXZ：yaw 90° = 朝西(-x)水平看树冠侧面（测浓度）
+    }
+    const ov = document.getElementById('overlay'); if (ov) ov.style.display = 'none';
+    const ht = document.getElementById('hint'); if (ht) ht.style.display = 'none';
+    started = false;                                       // 不跑物理，update 不会覆写相机位姿
+    window.__shotMode = mm[1];
+  } catch (e) { window.__shotError = String((e && e.stack) || e); }
+})();
 })();

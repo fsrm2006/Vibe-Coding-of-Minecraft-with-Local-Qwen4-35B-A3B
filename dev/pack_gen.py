@@ -23,7 +23,7 @@ MAP = {
     6:  ('blocks/planks_oak.png', None, None),
     7:  ('blocks/log_oak.png', None, None),
     8:  ('blocks/log_oak_top.png', None, None),
-    9:  ('blocks/leaves_oak.png', 'tintn', (112, 170, 72)),   # r235：原版灰度叶贴图染色 + 保留透明孔洞（cutout 镂空）；树冠浓密不透空由建网格保证（game.js LEAVES 不剔叶面）
+    9:  ('blocks/leaves_oak.png', 'leafop', (112, 170, 72)),  # r236：树叶不透明化——染色+孔洞填深绿（原版 Fast/See-Through-off 语义），根除看透地面
     10: ('blocks/glass.png', None, None),
     11: ('blocks/brick.png', None, None),
     12: ('blocks/water_still.png', 'crop0', None),
@@ -38,10 +38,10 @@ MAP = {
     21: ('blocks/iron_ore.png', None, None),
     22: ('blocks/log_birch.png', 'soft', 0.5),
     23: ('blocks/log_birch_top.png', None, None),
-    24: ('blocks/leaves_birch.png', 'tintn', (142, 188, 96)),   # r235：桦树叶染色（黄绿）+ 保留孔洞
+    24: ('blocks/leaves_birch.png', 'leafop', (142, 188, 96)),  # r236：桦树叶不透明化（染色+孔洞填深绿）
     25: ('blocks/log_spruce.png', None, None),
     26: ('blocks/log_spruce_top.png', None, None),
-    27: ('blocks/leaves_spruce.png', 'tintn', (86, 128, 82)),   # r235：云杉树叶染色（暗绿）+ 保留孔洞
+    27: ('blocks/leaves_spruce.png', 'leafop', (86, 128, 82)),  # r236：云杉树叶不透明化（染色+孔洞填深绿）
     28: ('items/apple.png', None, None),
     29: ('items/porkchop_raw.png', None, None),
     # 30 火把图标：r229 改用程序化 makeTile case 30（黄色→淡黄火焰头），不再用原版 torch_on.png（偏橙）——用户要求火把头黄色基调
@@ -234,6 +234,21 @@ def tint_norm(im, col):
         px[x, y] = (min(255, round(col[0] * lum / ref)), min(255, round(col[1] * lum / ref)), min(255, round(col[2] * lum / ref)), a)
     return im
 
+def leaf_opaque(im, col):
+    """r236：树叶不透明化——透明孔洞填深绿（原版 Fast/See-Through-off 语义：叶缝呈深绿而非透视）。
+    保留染色后的叶色 variance（叶感），孔洞填暗一档的深绿（叶丛阴影/纵深），根除从上往下看穿透地面，同时保持浓密体积感。"""
+    px = im.load()
+    import random as _r
+    _r.seed(col[0] * 7 + col[1] * 3 + col[2] + 13)
+    base = (round(col[0] * 0.45), round(col[1] * 0.45), round(col[2] * 0.45))
+    for y in range(16):
+        for x in range(16):
+            r, g, b, a = px[x, y]
+            if a < 128:   # 透明/半透明孔洞 → 填深绿（带轻微抖动，避免死板平色、保留叶丛阴影感）
+                j = _r.randint(-9, 9)
+                px[x, y] = (max(0, min(255, base[0] + j)), max(0, min(255, base[1] + j)), max(0, min(255, base[2] + j)), 255)
+    return im
+
 def soften(im, k=0.55):
     """对比度软化：向可见像素均值收敛（白桦树皮的黑色斑纹太花时用）"""
     px = im.load()
@@ -390,6 +405,9 @@ for tile, (path, op, arg) in sorted(MAP.items()):
         im = scale_px(im, arg or 1.0); note += ' lit×%s' % (arg,)   # r229：线性提亮（泥土等偏暗材质统一提亮用）
     elif op == 'tintn':
         im = tint_norm(im, arg); note += ' tint-norm'
+    elif op == 'leafop':
+        im = tint_norm(im, arg)
+        im = leaf_opaque(im, arg); note += ' leaf-opaque'
     elif op == 'tintnfl':
         im = tint_norm(im, arg)
         im, did = flatten(im)
