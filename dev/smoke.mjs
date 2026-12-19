@@ -2930,7 +2930,10 @@ async function run() {
     await mc.saveGame();
     const p2 = JSON.parse(files[mc.fileNameRef()]);
     mc.applyPayload(p2);
-    const m2 = mc.mobsRef().find(m => m.type === 'zombie');
+    // r227：附近地牢刷怪笼可能生成额外僵尸，按「离生成点最近」锁定本测试的僵尸（而非数组第一个）
+    const zt = mc.mobsRef().filter(m => m.type === 'zombie');
+    const dw = (m) => Math.hypot(m.pos.x - (px + 3.5), m.pos.y - (ph + 1), m.pos.z - pz);
+    const m2 = zt.length ? zt.reduce((best, m) => (best === null || dw(m) < dw(best) ? m : best), null) : null;
     if (!m2 || m2.hp !== 6) throw new Error(`生物血量未跨存档保留：${m2 ? m2.hp : '僵尸丢失'}`);
     console.log(`ASSERT chest/furnace/mob: 箱子 Shift 先进主背包、熔炉产物满不停吃原料、生物血量进存档并还原 ✓`);
   }
@@ -4512,6 +4515,56 @@ if (process.env.FUZZ === '1') {
     // 清理平台与方块
     for (let dx = 0; dx <= 5; dx++) mc.set(tx + dx, gy, tz, 0);
     console.log('ASSERT r226：装饰矿物块（金/铁/钻石/煤块/海晶砖/苔石：定义/分类/非光源/配方/放置） ✓');
+  }
+  // r227 地牢 + 刷怪笼：方块定义/可放置/地牢生成（室+刷怪笼+箱子+火把）/updateSpawners 近身生成
+  {
+    // 方块定义：刷怪笼 id 92、tile 203 笼镂空、非光源
+    if (mc.BLOCKS[92].tile !== 203) throw new Error('r227：BLOCKS[92] 刷怪笼 tile 非 203');
+    if (!mc.BLOCKS[92].cutout || !mc.BLOCKS[92].transparent) throw new Error('r227：刷怪笼应 cutout+transparent（铁笼镂空）');
+    if (mc.lightSrcRef(92) !== 0) throw new Error('r227：刷怪笼不应是光源');
+    const pcur = mc.posRef();
+    const px = Math.floor(pcur.x), pz = Math.floor(pcur.z);
+    // 可放置：玩家脚边一格放置读回
+    const py0 = Math.floor(pcur.y);
+    mc.set(px + 1, py0, pz + 1, 92, 0);
+    if (mc.get(px + 1, py0, pz + 1) !== 92) throw new Error('r227：刷怪笼放置/读回失败');
+    mc.set(px + 1, py0, pz + 1, 0, 0);
+    // 地牢生成：7×7 室整体落在单区块 (tx*4, tz*4+3)；扫 4×4 区块组调 dungeonStamp
+    const cidxL = (lx, y, lz) => lx + lz * 16 + y * 256;
+    let found = null;
+    for (let tz = -6; tz <= 6 && !found; tz++) for (let tx = -6; tx <= 6 && !found; tx++) {
+      const ox = tx * 64 + 8, oz = tz * 64 + 52;
+      const h0 = mc.surfaceHeightRef(ox + 3, oz + 3);
+      if (h0 <= 31) continue;   // 地牢仅陆地生成（dungeonStamp 要求 h0 > WATER_LEVEL+1）
+      const cx = tx * 4, cz = tz * 4 + 3;
+      const fake = { blocks: new Uint8Array(16 * 16 * 96), meta: new Uint8Array(16 * 16 * 96) };
+      mc.dungeonStamp(cx, cz, fake);
+      const getB = (wx, wy, wz) => (Math.floor(wx / 16) === cx && Math.floor(wz / 16) === cz) ? fake.blocks[cidxL(wx & 15, wy, wz & 15)] : -1;
+      const CX = ox + 3, CZ = oz + 3, fy = Math.max(10, Math.min(34, h0 - 8));   // 与 dungeonStamp fy 公式一致
+      if (getB(CX, fy + 1, CZ) === 92) found = { CX, CZ, fy, getB };
+    }
+    if (!found) throw new Error('r227：扫描区块组未生成地牢');
+    const { CX, CZ, fy, getB } = found;
+    if (getB(CX, fy + 2, CZ) !== 0) throw new Error('r227：刷怪笼上方空间未掏空');
+    if (getB(CX - 2, fy + 1, CZ - 2) !== 33) throw new Error('r227：箱子未生成');
+    if (getB(CX + 2, fy + 1, CZ + 2) !== 25) throw new Error('r227：火把未生成');
+    const fl = getB(CX - 3, fy, CZ);
+    if (fl !== 4 && fl !== 91) throw new Error('r227：地牢地板圆石/苔石未生成：' + fl);
+    console.log('ASSERT r227：地牢生成（7×7 圆石室/中央刷怪笼/箱子/火把×2/地下） ✓');
+    // updateSpawners：玩家脚边两格外放刷怪笼，调用后验证近身生成僵尸/小白
+    const sy = Math.floor(pcur.y);
+    mc.set(px + 2, sy, pz + 2, 92, 0);
+    mc.set(px + 2, sy + 1, pz + 2, 0, 0);   // r227：清刷怪笼上方两格（防地形顶板挡住生成空气检查）
+    mc.set(px + 2, sy + 2, pz + 2, 0, 0);
+    mc.updateSpawners(2.0);
+    if (process.env.R227DBG === '1') { const nb = mc.mobsRef().filter(m => Math.hypot(m.pos.x - (px + 2.5), m.pos.y - (sy + 0.5), m.pos.z - (pz + 2.5)) < 8); console.log('DBG spawner pcur', [+pcur.x.toFixed(1), +pcur.y.toFixed(1), +pcur.z.toFixed(1)], 'sy', sy, 'spGet', mc.get(px + 2, sy, pz + 2), 'ab1', mc.get(px + 2, sy + 1, pz + 2), 'ab2', mc.get(px + 2, sy + 2, pz + 2), 'near', nb.length, 'mobs', mc.mobsRef().map(m => m.type + '@' + [+m.pos.x.toFixed(1), +m.pos.y.toFixed(1), +m.pos.z.toFixed(1)]).join(',')); }
+    const scx = px + 2.5, scy = sy + 1.5, scz = pz + 2.5;
+    const spawned = mc.mobsRef().some(m => (m.type === 'zombie' || m.type === 'skeleton') && Math.hypot(m.pos.x - scx, m.pos.y - scy, m.pos.z - scz) < 6);
+    if (!spawned) throw new Error('r227：刷怪笼未生成敌对生物');
+    // 清理：移除刷怪笼与生成生物
+    mc.set(px + 2, sy, pz + 2, 0, 0);
+    for (const m of [...mc.mobsRef()]) if ((m.type === 'zombie' || m.type === 'skeleton') && Math.hypot(m.pos.x - scx, m.pos.y - scy, m.pos.z - scz) < 6) mc.removeMob(m);
+    console.log('ASSERT r227：updateSpawners 刷怪笼近身生成（僵尸/小白） ✓');
   }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----

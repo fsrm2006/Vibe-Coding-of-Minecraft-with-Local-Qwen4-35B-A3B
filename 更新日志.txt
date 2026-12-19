@@ -564,3 +564,9 @@ r226（装饰矿物块：金/铁/钻石/煤块 + 海晶砖 + 苔石）
 - 贴图：pack_gen.py MAP 加 197-202（原版包 gold_block.png 等）；重生成 textures.js（123 tiles，117+6）。
 - 断言：smoke r226 块（平台放置读回 86-91 + BLOCKS tile/lightSrc 非光源/creativeCategory deco/tileOf 单贴图/recipeBookList 含 86-89 配方）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r226。
 - README 补齐：badge/footer r224→r226、表格补 r225（沙漠神殿）&r226 行（r225 提交曾漏改 README）。
+
+r227（地牢与刷怪笼：地下结构 + 敌对生物生成器）
+- 考据设计：原版地牢（dungeon）=地下 7×7 圆石/苔石室+中央刷怪笼+箱子；刷怪笼（monster spawner）玩家靠近持续生成敌对生物。复用村庄/神殿盖章模式（4×4 区块格哈希站点+put 边界检查）。
+- 实现：①刷怪笼方块 id 92/tile 203（铁笼 cutout，transparent+cutout）+HARD 5/TOOL_FOR pick/MIN_TIER 1/SFX_GROUP stone；②makeTile case 203 程序化铁笼（透明底+深灰竖栏+横档）兜底；③dungeonStamp(cx,cz,chunk)+dungeonSites 缓存（:49）+调用点（:2497 并联 villageStamp/desertTempleStamp）：站点=4×4 区块格哈希 20%+陆地（h0>WATER_LEVEL+1、非 ocean），fy=max(10,min(34,h0-8)) 地下；结构=7×7 圆石(4)/苔石(91)室（地板+天花+周墙 3 高）+内部 5×5×3 掏空+中央刷怪笼(92)+箱子(33)+火把(25)×2；④updateSpawners(dt)（:3780，updateMobs :3800 调用）：1.2s 扫描玩家±16，刷怪笼附近≥2 敌对生物即停、生成点 y+1/y+2 双空气才生成僵尸(60%)/小白(40%)。
+- 贴图：pack_gen.py MAP 加 203:('blocks/mob_spawner.png')（原版 1.12.2 名 mob_spawner）；重生成 textures.js（124 tiles）；⚠️修 NTILE 越界：原 NTILE=203 但 tile 203 越界（atlas 只画 0-202）→刷怪笼 UV 错乱，NTILE 203→204 修复。
+- 断言：smoke r227 块（①刷怪笼定义/放置/非光源/创造分类 ②地牢生成六要素：扫描假 chunk 调 dungeonStamp 验证 7×7 圆石室/中央刷怪笼/箱子/火把/地下 ③updateSpawners 近身生成：清空刷怪笼上方两格→pump 后验证僵尸或小白生成）；修生物血量存档测试（附近地牢生成额外僵尸，改按离生成点最近锁定测试僵尸）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r227。

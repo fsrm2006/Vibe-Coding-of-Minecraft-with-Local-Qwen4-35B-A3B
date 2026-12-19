@@ -140,6 +140,7 @@ MAP = {
     200: ('blocks/coal_block.png', None, None),          # r226 煤块（原版 coal_block）
     201: ('blocks/prismarine_bricks.png', None, None),   # r226 海晶砖（原版 prismarine_bricks）
     202: ('blocks/cobblestone_mossy.png', None, None),   # r226 苔石（原版 cobblestone_mossy）
+    203: ('blocks/mob_spawner.png', None, None),         # r227 刷怪笼（原版 mob_spawner 铁笼；cutout 镂空由程序化 case 203 兜底）
 }
 
 def median_opaque(px):

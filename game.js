@@ -44,9 +44,10 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 203;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）；r224：→197（192=南瓜侧 193=南瓜顶 194=南瓜脸 195=唱片机侧 196=唱片机顶）
+const TILE = 16, NTILE = 204;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）；r224：→197（192=南瓜侧 193=南瓜顶 194=南瓜脸 195=唱片机侧 196=唱片机顶）；r226：→203（197金 198铁 199钻 200煤 201海晶砖 202苔石）；r227：→204（203=刷怪笼）
 const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 const templeSites = new Map();    // r225：沙漠神殿站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
+const dungeonSites = new Map();   // r227：地牢站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -953,6 +954,14 @@ function makeTile(kind) {
     case 200: noiseFill('#3a3a3a', ['#2a2a2a', '#4a4a4a', '#222222']); break;   // r226 煤块兜底（煤黑）
     case 201: noiseFill('#5d8a7f', ['#4d7a6f', '#6d9a8f', '#3d6a5f']); break;   // r226 海晶砖兜底（海晶青绿）
     case 202: noiseFill('#6f7a5f', ['#5f6a4f', '#7f8a6f', '#4f5a3f']); break;   // r226 苔石兜底（苔藓绿灰）
+    case 203: // 刷怪笼（r227）：铁笼 cutout——透明底 + 深灰竖栏 + 横档（原版 monster_spawner 笼子风格）
+      g.clearRect(0, 0, 16, 16);
+      g.fillStyle = '#3a3a44';
+      for (const bx of [0, 4, 8, 12, 15]) g.fillRect(bx, 0, 1, 16);
+      for (const by of [0, 7, 15]) g.fillRect(0, by, 16, 1);
+      g.fillStyle = '#565660';
+      for (const bx of [0, 4, 8, 12]) g.fillRect(bx, 0, 1, 16);
+      break;
   }
   return c;
 }
@@ -1061,6 +1070,7 @@ const BLOCKS = [
   { name: '煤块', tile: 200 },   // id 89（r226）：装饰矿物块（原版 [Block of Coal]）；9 煤炭 3×3 合成
   { name: '海晶砖', tile: 201 },   // id 90（r226）：海底遗迹装饰（原版 [Prismarine Bricks]）
   { name: '苔石', tile: 202 },   // id 91（r226）：遗迹/地牢装饰（原版 [Mossy Cobblestone]）；呼应沙漠神殿
+  { name: '刷怪笼', tile: 203, transparent: true, cutout: true },   // id 92（r227）：地牢刷怪笼（铁笼 cutout；玩家靠近生成僵尸/小白）
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1146,9 +1156,9 @@ const furnaceLit = (x, y, z) => { const f = furnaces.get(cellKey(x, y, z)); retu
 // 本格光源值（燃烧熔炉动态发光）
 const srcOf = (id, x, y, z) => id === 32 && furnaceLit(x, y, z) ? 15 : (LIGHT_SRC[id] || 0);   // r183：点燃熔炉 14→15
 // 挖掘硬度与所需工具（仅生存模式生效）；min 为所需工具档位（0=任意）
-const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6, 78: 1.5, 79: 1.5, 80: 0.5, 81: 0.5, 82: 1.5, 83: 1, 84: 1, 85: 2, 86: 4, 87: 4, 88: 5, 89: 4, 90: 3, 91: 2 };
-const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel', 78: 'pick', 79: 'axe', 81: 'shovel', 83: 'axe', 84: 'axe', 85: 'axe', 86: 'pick', 87: 'pick', 88: 'pick', 89: 'pick', 90: 'pick', 91: 'pick' };
-const MIN_TIER = { 3: 1, 4: 1, 13: 1, 16: 4, 19: 1, 20: 2, 32: 1, 34: 3, 35: 3, 36: 3, 86: 3, 87: 2, 88: 3, 89: 2, 90: 1, 91: 1 };   // 石头需木镐、铁矿需石镐、金/钻需铁镐、黑曜石需钻镐
+const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6, 78: 1.5, 79: 1.5, 80: 0.5, 81: 0.5, 82: 1.5, 83: 1, 84: 1, 85: 2, 86: 4, 87: 4, 88: 5, 89: 4, 90: 3, 91: 2, 92: 5 };
+const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel', 78: 'pick', 79: 'axe', 81: 'shovel', 83: 'axe', 84: 'axe', 85: 'axe', 86: 'pick', 87: 'pick', 88: 'pick', 89: 'pick', 90: 'pick', 91: 'pick', 92: 'pick' };
+const MIN_TIER = { 3: 1, 4: 1, 13: 1, 16: 4, 19: 1, 20: 2, 32: 1, 34: 3, 35: 3, 36: 3, 86: 3, 87: 2, 88: 3, 89: 2, 90: 1, 91: 1, 92: 1 };   // 石头需木镐、铁矿需石镐、金/钻需铁镐、黑曜石需钻镐
 const TOOL_SPEED = [2, 4, 6, 8];
 // 工具耐久（原版式：木59/石131/铁250/钻791；剪刀 238；tier 0 或 dur 字段缺失=无限耐久）
 const TOOL_DUR = [59, 131, 250, 791];
@@ -1863,7 +1873,7 @@ const SFX_GROUP = {
   77: 'dirt',   // r222：草径脚步/破坏音同泥土
   78: 'glass', 79: 'wood', 80: 'grass', 81: 'sand', 82: 'stone',   // r223：海晶灯玻璃/书架木/干草草/灵魂沙沙/花盆石音组
   83: 'wood', 84: 'wood', 85: 'wood',   // r224：南瓜/南瓜灯/唱片机木音组
-  86: 'stone', 87: 'stone', 88: 'stone', 89: 'stone', 90: 'stone', 91: 'stone',   // r226：金/铁/钻石/煤/海晶砖/苔石石音组
+  86: 'stone', 87: 'stone', 88: 'stone', 89: 'stone', 90: 'stone', 91: 'stone', 92: 'stone',   // r226：金/铁/钻石/煤/海晶砖/苔石石音组；r227 刷怪笼
 };
 function playBreak(id) {
   const g = SFX_GROUP[id] || 'stone';
@@ -2484,6 +2494,7 @@ function loadChunkNow(cx, cz, freshList) {
     fresh = true; freshList.push([cx, cz]);
     if (fresh) villageStamp(cx, cz, CHUNKS.get(key));   // r221：村庄结构生成（确定性站点 + 模板盖章）
     if (fresh) desertTempleStamp(cx, cz, CHUNKS.get(key));   // r225：沙漠神殿结构生成（确定性站点 + 模板盖章）
+    if (fresh) dungeonStamp(cx, cz, CHUNKS.get(key));   // r227：地牢结构生成（地下密石室 + 刷怪笼）
   }
   if (!chunkGroups.has(key)) {
     const g = new THREE.Group();
@@ -3765,9 +3776,28 @@ function useBoneMealAt(x, y, z) {
   return false;
 }
 
+let spawnerT = 0;
+function updateSpawners(dt) {   // r227 地牢刷怪笼：玩家靠近（<16 格）生成僵尸/小白，每笼上限 6，复用 spawnMob
+  spawnerT -= dt;
+  if (spawnerT > 0) return;
+  spawnerT = 1.2;   // 每 1.2 秒扫描一次
+  const px = Math.floor(pos.x), py = Math.floor(pos.y), pz = Math.floor(pos.z);
+  const y0 = Math.max(1, py - 20), y1 = Math.min(H - 2, py + 6);
+  for (let x = px - 16; x <= px + 16; x++) for (let z = pz - 16; z <= pz + 16; z++) for (let y = y0; y <= y1; y++) {
+    if (get(x, y, z) !== 92) continue;
+    if (Math.hypot(x + 0.5 - pos.x, y + 0.5 - pos.y, z + 0.5 - pos.z) > 16) continue;
+    let near = 0;
+    for (const m of mobs) if (Math.hypot(m.pos.x - (x + 0.5), m.pos.y - (y + 0.5), m.pos.z - (z + 0.5)) < 8) near++;
+    if (near >= 6) continue;
+    const sy = y + 1;
+    if (get(x, sy, z) !== AIR || get(x, sy + 1, z) !== AIR) continue;
+    spawnMob(Math.random() < 0.6 ? 'zombie' : 'skeleton', x + 0.5, sy, z + 0.5);
+  }
+}
 function updateMobs(dt) {
   mobSpawnT += dt;
   if (mobSpawnT > 2) { mobSpawnT = 0; mobSpawnTick(); }
+  updateSpawners(dt);
   const sunNow = sunElev();   // r203 perf：太阳高度每帧算一次（旧版每生物每帧各算一遍）
   for (const m of [...mobs]) {          // 所在区块已卸载：按原版一样让生物消失（否则会在「空气」里沉到虚空并永远追不上玩家）
     if (!chunkOf(Math.floor(m.pos.x), Math.floor(m.pos.z))) removeMob(m);
@@ -5685,6 +5715,51 @@ function desertTempleStamp(cx, cz, chunk) {
   // 9 TNT 陷阱（厅底中央 3×3；惰性方块，挖掘正常掉落，仅打火石点燃/连锁才爆）
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) put(CX + dx, h0 + 1, CZ + dz, 69);
 }
+// ---------- r227 地牢：地下 7×7 密石室（圆石/苔石壳）+ 中央刷怪笼 + 箱子 + 火把（原版 [Dungeon] wikitext：地下发现、刷怪笼生成敌对生物） ----------
+function dungeonStamp(cx, cz, chunk) {
+  const tx = Math.floor(cx / 4), tz = Math.floor(cz / 4);
+  const sk = tx + ',' + tz;
+  let site = dungeonSites.get(sk);
+  if (site === undefined) {
+    const rnd = mulberry32(((WSEED ^ (tx * 26599977) ^ (tz * 69069 + 7)) >>> 0));   // 哈希种子与村庄/神殿不同源
+    site = null;
+    if (rnd() < 0.20) {
+      const ox = tx * 64 + 8, oz = tz * 64 + 52;   // 偏离村庄(+20,+20)/神殿(+40,+40)防重叠
+      const h0 = surfaceHeight(ox + 3, oz + 3);
+      if (h0 > WATER_LEVEL + 1) {   // 地下地牢：陆地生成（水面以上），不沉海底
+        const fy = Math.max(10, Math.min(34, h0 - 8));   // 地板：地表下 8 格，钳制 [10,34]
+        site = { ox, oz, fy };
+      }
+    }
+    dungeonSites.set(sk, site);
+  }
+  if (!site) return;
+  const { ox, oz, fy } = site;
+  const put = (x, y, z, id) => {
+    if (x < cx * CS || x >= cx * CS + CS || z < cz * CS || z >= cz * CS + CS || y < 0 || y >= H) return;
+    const i = cidx(x & 15, y, z & 15);
+    chunk.blocks[i] = id; chunk.meta[i] = 0;
+  };
+  const CX = ox + 3, CZ = oz + 3;   // 7×7 室中心
+  const rnd = mulberry32(((WSEED ^ (ox * 1013904223) ^ (oz * 69069 + 1)) >>> 0));
+  const wall = () => (rnd() < 0.3 ? 91 : 4);   // 30% 苔石 / 70% 圆石（原版地牢混色）
+  // 地板 + 天花板（7×7）
+  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+    put(CX + dx, fy, CZ + dz, wall());
+    put(CX + dx, fy + 4, CZ + dz, wall());
+  }
+  // 四壁（周边 fy+1..fy+3）
+  for (let dy = 1; dy <= 3; dy++) for (let d = -3; d <= 3; d++) {
+    put(CX + d, fy + dy, CZ - 3, wall()); put(CX + d, fy + dy, CZ + 3, wall());
+    put(CX - 3, fy + dy, CZ + d, wall()); put(CX + 3, fy + dy, CZ + d, wall());
+  }
+  // 内部掏空（5×5×3 空气）
+  for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = 1; dy <= 3; dy++) put(CX + dx, fy + dy, CZ + dz, 0);
+  // 刷怪笼（中央）+ 箱子（一角）+ 火把×2（两角，照明）
+  put(CX, fy + 1, CZ, 92);
+  put(CX - 2, fy + 1, CZ - 2, 33);
+  put(CX + 2, fy + 1, CZ + 2, 25); put(CX - 2, fy + 1, CZ + 2, 25);
+}
 // ---------- r220 红石基础：拉杆（源 15）/ 红石粉（导线 15 级衰减）/ 红石灯（消费者）（原版 [Redstone Dust] wikitext：信号 0~15、每格减 1、最大 15 格） ----------
 const rsLevers = new Set(), rsLamps = new Set();
 const rsWirePower = new Map();
@@ -7229,6 +7304,7 @@ window.__mc = {
   compostRef: useComposter,   // r219：堆肥桶测试钩子
   rsPowerRef: (x, y, z) => rsWirePower.get(rsKeyOf(x, y, z)) || 0, rsLeverRef: leverToggle, rsRescanRef: rescanRedstone,   // r220：红石测试钩子
   desertTempleStamp,   // r225：测试钩子（假 chunk 直接调用沙漠神殿盖章验证结构）
+  dungeonStamp, updateSpawners,   // r227：测试钩子（假 chunk 地牢盖章验证 + 刷怪笼生成验证）
   spawnArrowRef: spawnArrow,   // r206：测试钩子（手动放箭验证箭-生物命中）
   healthRef: () => health, hungerRef: () => hunger, oxygenRef: () => oxygen, damagePlayer,
   armorRatioRef: () => armorRatio(), MOB_HP, MOB_SIZE, hurtTimerRef: () => hurtTimer, mobColor: m => m.group.children[0].material.color.getHex(),
