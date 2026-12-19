@@ -4009,8 +4009,11 @@ function dropMobLoot(m) {                          // r169：生物掉落统一�
 function attackMob(m) {
   if (m.hitCd > 0) return false;                                 // 受击后 0.5 秒无敌（原版）
   const held = hotbar[slot];                                     // 手持剑按伤害值攻击；徒手 = 原版 1 点伤害
-  const dmg = held && ITEMS[held.id] && ITEMS[held.id].tool && ITEMS[held.id].tool.kind === 'sword' ? ITEMS[held.id].tool.damage : 1;
+  const baseDmg = held && ITEMS[held.id] && ITEMS[held.id].tool && ITEMS[held.id].tool.kind === 'sword' ? ITEMS[held.id].tool.damage : 1;
+  const crit = !onGround && !inWater && !fly && vel.y < -0.1;    // r233 原版暴击：下落中（不在地面/不游泳/不飞行）攻击 → 1.5× 伤害
+  const dmg = crit ? Math.floor(baseDmg * 1.5) : baseDmg;
   m.hp -= dmg;
+  if (crit) { spawnParts(m.pos.x, m.pos.y + 0.9, m.pos.z, 0xff5030, 8, 0.5, 1.3); blip(620, 0.07, 'square', 0.05, 320); }   // r233 暴击红橙粒子 + 高频音
   m.hitCd = 0.5; m.flashT = 0.5; mobTint(m, true);               // 身体闪红约 0.5 秒
   if (m.type === 'spider') m.aggro = 10;                          // r202 原版：蜘蛛白天中立，被打才激怒
   if (!creative) exhaustion = Math.min(8, exhaustion + 0.1);           // 攻击命中加 0.1（创造模式不消耗；上限 8 不积压）
@@ -5229,6 +5232,7 @@ function finishBreak(cell) {
     if (wbPos === key) { wbOpenFlag = false; wbPos = null; wbOverlay.style.display = 'none'; }
   }
   setBlock(x, y, z, AIR, 0);
+  gravityAfterRemoval(x, y, z);   // r233：上方沙/砂砾失支撑下落（原版重力方块）
   playBreak(id);
   if (!creative) {
     const tool = heldTool();
@@ -5963,6 +5967,29 @@ function touch(x, y, z, R = 17) {
   // 被改动的那个区块是最近的 → 同一帧内就会更新
   const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
   for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) pendingMesh.add(ck(cx + dx, cz + dz));
+}
+
+// ---------- r233 重力方块（原版：沙/砂砾下方失去支撑即下落；瞬时沉降、无下落实体、仅玩家挖掘触发，世界生成不触发） ----------
+const GRAVITY_BLOCKS = new Set([5, 14]);                                          // 沙子(5) / 砂砾(14)
+const gravSupport = (id) => id !== AIR && id !== WATER && id !== 50;              // 非空气/水/岩浆 = 可承重的落地支撑面
+function dropGravityStack(x, yStart, z) {
+  if (!inY(yStart) || !GRAVITY_BLOCKS.has(get(x, yStart, z))) return;
+  let top = yStart;
+  while (inY(top) && GRAVITY_BLOCKS.has(get(x, top, z))) top++;                   // 连续重力块栈 [yStart, top)
+  let ly = yStart - 1;
+  while (ly >= 0 && !gravSupport(get(x, ly, z))) ly--;                            // 落地支撑面 = 下方第一个承重块
+  if (ly < 0) return;                                                             // 整列无支撑（理论不会：底部基岩），不落虚空
+  const dropDist = yStart - (ly + 1);
+  if (dropDist <= 0) return;                                                      // 已支撑
+  const moved = [];
+  for (let y = yStart; y < top; y++) moved.push([get(x, y, z), getMeta(x, y, z)]); // 自底向上捕获（保持栈序）
+  for (let y = yStart; y < top; y++) setBlock(x, y, z, AIR, 0);                    // 清旧位（setBlock 联动水流/网格/光照）
+  for (let i = 0; i < moved.length; i++) { const ny = ly + 1 + i; if (inY(ny)) setBlock(x, ny, z, moved[i][0], moved[i][1]); }
+}
+function gravityAfterRemoval(x, y, z) {
+  if (!inY(y + 1) || !GRAVITY_BLOCKS.has(get(x, y + 1, z))) return;               // 仅当正上方是重力块才检查
+  if (Math.floor(pos.x) === x && Math.floor(pos.z) === z && Math.floor(pos.y) <= y) return;   // 安全：玩家在本列下方→不落（防压身/卡死）
+  dropGravityStack(x, y + 1, z);
 }
 
 // ---------- r189 流动水（参照原版设计：水源 + 水平等级 1..7 衰减 + 垂直下落；活跃队列 + 每帧预算） ----------
@@ -7335,6 +7362,8 @@ window.__mc = {
   DEF: BLOCKS, ITEMS, PLACEABLE, CREATIVE_LIST, REMOVED_BLOCKS, WATER, WATER_LEVEL, H, CS, VIEW, surfaceTop,   // r232：CREATIVE_LIST/REMOVED_BLOCKS 钩子（营火移除断言）
   flyRef: () => fly, sprintRef: () => sprintTapped, sneakRef: () => sneak,
   setFly: v => { fly = v; vel.y = 0; },
+  setOnGround: v => { onGround = v; },   // r233：测试钩子（暴击断言需置空中状态）
+  inWaterRef: () => inWater,             // r233：测试钩子（暴击断言需确认不在水中）
   yawRef: () => yaw, pitchRef: () => pitch, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; },
   cropSetRef: () => cropSet, setCropTick: v => { cropTick = v; },   // r192：测试钩子（作物集合/生长计时器）
   rleEncodeRef: rleEncode, CLENRef: () => CLEN, chunkRef: (cx, cz) => CHUNKS.get(ck(cx, cz)),   // r205：测试钩子（存档往返构造 payload 用）

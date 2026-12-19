@@ -3635,6 +3635,76 @@ async function run() {
     console.log('ASSERT r232：营火已从创造栏移除、id 槽位保留（旧档兼容）、过滤不误伤 ✓');
   }
 
+  // ---- r233 重力方块：沙/砂砾失去支撑下落；石头不下落 ----
+  {
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));   // 清生物（tryBreak 会先打中视线内的生物）
+    const gx = Math.floor(mc.pos.x) + 40, gz = Math.floor(mc.pos.z), gy = Math.floor(mc.pos.y) + 8;   // 空中隔离列（自带落地地板，不受地形影响）
+    // 列1：单块沙——地板+支撑+沙，破支撑→沙下落 1 格
+    mc.setBlock(gx, gy, gz, 3, 0);        // 地板（石头，落地支撑面）
+    mc.setBlock(gx, gy + 1, gz, 3, 0);    // 支撑（石头）
+    mc.setBlock(gx, gy + 2, gz, 5, 0);    // 沙
+    mc.setBlock(gx, gy + 3, gz, 0, 0);    // 空气
+    mc.tryBreak({ x: gx, y: gy + 1, z: gz }); pump(2);
+    if (mc.get(gx, gy + 1, gz) !== 5) throw new Error('r233：沙应落到被破支撑格，实际=' + mc.get(gx, gy + 1, gz));
+    if (mc.get(gx, gy + 2, gz) !== 0) throw new Error('r233：沙原格应为空气');
+    // 列2：两块砂砾——破支撑→整栈下落 1 格（保持栈序）
+    const gx2 = gx + 3;
+    mc.setBlock(gx2, gy, gz, 3, 0);       // 地板
+    mc.setBlock(gx2, gy + 1, gz, 3, 0);   // 支撑
+    mc.setBlock(gx2, gy + 2, gz, 14, 0);  // 砂砾（底）
+    mc.setBlock(gx2, gy + 3, gz, 14, 0);  // 砂砾（顶）
+    mc.tryBreak({ x: gx2, y: gy + 1, z: gz }); pump(2);
+    if (mc.get(gx2, gy + 1, gz) !== 14 || mc.get(gx2, gy + 2, gz) !== 14) throw new Error('r233：砂砾栈应整体下落');
+    if (mc.get(gx2, gy + 3, gz) !== 0) throw new Error('r233：砂砾栈顶应为空气');
+    // 列3：石头（非重力块）——破支撑不应下落
+    const gx3 = gx + 6;
+    mc.setBlock(gx3, gy, gz, 3, 0);       // 地板
+    mc.setBlock(gx3, gy + 1, gz, 3, 0);   // 支撑
+    mc.setBlock(gx3, gy + 2, gz, 3, 0);   // 石头
+    mc.tryBreak({ x: gx3, y: gy + 1, z: gz }); pump(2);
+    if (mc.get(gx3, gy + 2, gz) !== 3) throw new Error('r233：石头非重力方块不应下落');
+    // 清理
+    for (const cx of [gx, gx2, gx3]) for (let dy = 0; dy <= 3; dy++) mc.setBlock(cx, gy + dy, gz, 0, 0);
+    console.log('ASSERT r233：沙/砂砾失支撑下落（单块/栈序保持/石头不下落） ✓');
+  }
+
+  // ---- r233 暴击：下落中攻击 → 1.5× 伤害（铁剑 5→7）；地面普攻 5 ----
+  {
+    mc.mobsRef().slice().forEach(m => mc.removeMob(m));   // 清生物
+    const savedY = mc.pos.y, savedSlot0 = mc.hotbarRef()[0];
+    // 确保不在水中（inWater 只在移动帧重算；若在水中则回陆地沉降）
+    if (mc.inWaterRef()) {
+      const sx = Math.floor(mc.pos.x), sz = Math.floor(mc.pos.z);
+      mc.pos.y = mc.surfaceHeightRef(sx, sz) + 1.2;
+      mc.vel.x = 0; mc.vel.y = 0; mc.vel.z = 0;
+      pump(3);
+      if (mc.inWaterRef()) throw new Error('r233 暴击测试前置失败：玩家沉降后仍在水中');
+    }
+    mc.hotbarRef()[0] = { id: 232, count: 1 };   // 铁剑
+    mc.selectSlot(0);
+    const swordDmg = mc.ITEMS[232].tool.damage;   // 铁剑基础伤害（动态读取，勿硬编码——旧注释「伤害 5」有误，实为 6）
+    const pig = mc.spawnMob('pig', mc.pos.x + 2, mc.pos.y + 1, mc.pos.z);
+    pig.hp = 10;
+    // 暴击：空中下落（onGround=false、vel.y<0、不飞行、不水中）
+    mc.setFly(false); mc.setOnGround(false); mc.vel.y = -1;
+    mc.attackMob(pig);
+    const critDmg = 10 - pig.hp;
+    // 普攻：地面（onGround=true）
+    pig.hp = 10; pig.hitCd = 0;
+    mc.setOnGround(true); mc.vel.y = 0;
+    mc.attackMob(pig);
+    const groundDmg = 10 - pig.hp;
+    // 还原
+    if (pig.hp > 0) mc.removeMob(pig);
+    mc.hotbarRef()[0] = savedSlot0; mc.selectSlot(0);
+    mc.pos.y = savedY; mc.vel.y = 0;
+    const expCrit = Math.floor(swordDmg * 1.5);
+    if (critDmg !== expCrit) throw new Error('r233：下落暴击铁剑应 ' + expCrit + ' 伤害（' + swordDmg + '×1.5 取整），实际=' + critDmg);
+    if (groundDmg !== swordDmg) throw new Error('r233：地面普攻铁剑应 ' + swordDmg + ' 伤害，实际=' + groundDmg);
+    if (expCrit <= swordDmg) throw new Error('r233：暴击伤害应高于普攻（' + expCrit + '<=' + swordDmg + '）');
+    console.log('ASSERT r233：下落暴击 1.5×（铁剑 ' + swordDmg + '→' + expCrit + '）、地面普攻 ' + swordDmg + ' ✓');
+  }
+
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----
   {
     mc.drainQueues();
