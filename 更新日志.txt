@@ -575,3 +575,9 @@ r228（更多生成结构·第二批：废弃矿井）
 - 考据设计：原版废弃矿井（abandoned mineshaft）=地下木质坑道网络+橡木支撑框架+火把+战利品箱；生物群系表无丛林/沼泽、igloo 需雪原+门 id26 复杂，故选矿井（地下无生物群系限制、可测试、只用已确认 id）。复用村庄/神殿/地牢盖章模式（4×4 区块格哈希站点+put 边界检查+站点缓存）。
 - 实现：mineStamp(cx,cz,chunk)+mineSites 缓存（:51）+调用点（:2498 并联 villageStamp/desertTempleStamp/dungeonStamp）：站点=4×4 区块格哈希 mulberry32(WSEED^tx*33071^tz*69173+31) <22% + 陆地（h0>=38 保证 fy=h0-6>=32 高于水位 30），ox=tx*64+40、oz=tz*64+8（避村庄+20/神殿+40/地牢+8,+52）；结构=主巷东西 x CX-9..CX+9 × z CZ-2..CZ+2（宽 5）+ 支巷南北 z CZ-6..CZ+6 × x CX-1..CX+1（宽 3），carve=木板(6)地面+掏空 fy+1..fy+3；Π 形原木(7)支护框架 frameEW 在 dx=[-6,-3,3,6] 每 3 格一榀（两侧柱 fy+1..fy+2 @CZ±2 + 顶梁 fy+3 @CZ-2..CZ+2，中央留 2 格高可行）；火把(25)×3（CX-6/CX+3 @CZ，CX @CZ-4）+箱子(33)×3（CX±9 @CZ，CX @CZ+6）。
 - 断言：smoke r228 块（扫 tx,tz -8..8 h0>=38→假 chunk cx=tx*4+2,cz=tz*4 调 mineStamp→验证木板地面/掏空空气/框架柱原木/梁原木/火把/支巷箱子）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r228。
+
+r229（材质校准三项：火把/泥土/云——用户截图反馈）
+- 火把头颜色：用户要求「黄色和淡黄色基调」。手持/物品栏火把图标=tile 30（原原版 torch_on.png 偏橙）→ 从 pack_gen MAP 移除 tile 30，改用程序化 makeTile case 30（重绘为金黄→亮黄→淡黄火焰头）；三维放置火把火头=tile 37（makeTile case 37）由暖橙环改金黄→亮黄→淡黄渐变。两处火把视觉统一黄色基调。
+- 泥土偏暗+不一致根因：草侧泥土部分经 green_remap 提亮 1.32×（pack_gen:223）+EXTRA_GAMMA[1]，但泥土块（tile 2）无此提亮→泥土块比草侧泥土暗。修复：tile 2 加 'lit' 1.32 模式（新增 scale_px 线性提亮分支）+EXTRA_GAMMA[2]=1.16，与草侧泥土处理对齐→两者一样亮且统一。
+- 云层：①高度 46-52（贴山太低）→72-84 高空；②原每帧 clouds.position=玩家位置（云跟玩家平移）→删除吸附，改「随风漂移（x+=dt*1.1）+相对玩家 ±110 回绕」：云环绕玩家存在（无限地图不消失）但只随风动、不随玩家平移。update(:3116)/loop else(:7265) 两处漂移同步改。
+- 断言：回归 smoke PASS（fps 62，云漂移代码在 update 内执行无运行时错误）+ probe ALL EDGE OK + probe-ui OK；textures.js 重生成 123 tiles（tile 30 移除）；构建号 r229。

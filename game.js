@@ -300,12 +300,13 @@ function makeTile(kind) {
       g.fillStyle = '#c77f68'; g.beginPath(); g.ellipse(8, 8, 3.6, 2.4, 0.35, 0, 6.28); g.fill();
       g.fillStyle = '#f3c9b2'; g.beginPath(); g.ellipse(6, 6, 1.8, 1.2, 0.35, 0, 6.28); g.fill();
       break;
-    case 30: // 火把图标（细木棍 + 小而亮的纯黄火焰，头/杆比例协调）
+    case 30: // 火把图标（r229：细木棍 + 黄色→淡黄火焰头，不再偏橙；手持/物品栏通用）
       g.fillStyle = '#7b5a3a'; g.fillRect(7, 7, 2, 9);
       g.fillStyle = '#8f6b46'; g.fillRect(7, 10, 1, 5);
-      g.fillStyle = '#ffe27a'; g.fillRect(6, 4, 3, 3);
-      g.fillStyle = '#fff3b0'; g.fillRect(7, 5, 1, 2);
-      g.fillStyle = '#ffd255'; g.fillRect(6, 6, 3, 1);
+      g.fillStyle = '#e9b41c'; g.fillRect(6, 3, 4, 5);
+      g.fillStyle = '#f8d848'; g.fillRect(6, 4, 4, 3);
+      g.fillStyle = '#fff3b0'; g.fillRect(7, 4, 2, 2);
+      g.fillStyle = '#ffd255'; g.fillRect(6, 7, 4, 1);
       break;
     case 31: // 橡木门（外框 + 三块竖板 + 铰链与把手）
       noiseFill('#a97f52', ['#bb9166', '#93694a']);
@@ -344,13 +345,12 @@ function makeTile(kind) {
       g.fillStyle = '#8a6844'; g.fillRect(5, 3, 1, 2); g.fillRect(9, 7, 1, 2); g.fillRect(6, 12, 1, 2);   // 少量木纹深点点缀
       g.fillStyle = '#c49a6e'; g.fillRect(2, 0, 1, 16); g.fillRect(13, 0, 1, 16);                          // 两条亮竖边提亮杆身
       break;
-    case 37: // 火把火头（r185 回滚暖黄版：暖黄火焰环，不再过曝成黄白方块）
-      // r183 原版火焰画法整体调暖一档：外圈暖橙 → 中圈暖黄 → 核淡金（去掉纯白核，配合辉光乘数 1.05 不再过曝）
-      g.fillStyle = '#d8821c'; g.fillRect(0, 0, 16, 16);
-      g.fillStyle = '#f0a428'; g.fillRect(2, 2, 12, 12);
-      g.fillStyle = '#ffc848'; g.fillRect(4, 4, 8, 8);
-      g.fillStyle = '#ffe27a'; g.fillRect(6, 6, 4, 4);
-      g.fillStyle = '#fff3b0'; g.fillRect(7, 7, 2, 2);
+    case 37: // 火把火头（r229：黄色+淡黄基调——外圈金黄 → 中圈亮黄 → 核淡黄，不再偏橙红）
+      g.fillStyle = '#e9b41c'; g.fillRect(0, 0, 16, 16);
+      g.fillStyle = '#f2c520'; g.fillRect(2, 2, 12, 12);
+      g.fillStyle = '#f8d848'; g.fillRect(4, 4, 8, 8);
+      g.fillStyle = '#fbe98a'; g.fillRect(6, 6, 4, 4);
+      g.fillStyle = '#fff4c2'; g.fillRect(7, 7, 2, 2);
       break;
     case 38: // 工作台顶（台面 + 深色网格纹路）
       noiseFill('#b8905f', ['#c19a68', '#ab8255']);
@@ -2701,7 +2701,7 @@ const clouds = new THREE.Group(); scene.add(clouds);
   const rnd = mulberry32(99);
   for (let i = 0; i < 9; i++) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(24 + rnd() * 22, 3, 14 + rnd() * 16), new THREE.MeshBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0.62 }));
-    m.position.set(rnd() * 150 - 40, 46 + rnd() * 6, rnd() * 150 - 40);
+    m.position.set(rnd() * 150 - 40, 72 + rnd() * 12, rnd() * 150 - 40);   // r229：云层抬高（原 46-52 贴山太低 → 72-84 高空）
     clouds.add(m);
   }
 }
@@ -3113,7 +3113,7 @@ function update(dt) {
   dayTicks += dt * 20;
   if (dayTicks >= 24000) { dayTicks -= 24000; dayTotal++; }   // 统计「生存天数」：跨越 24000 时 +1
   if (Math.floor(dayTicks / 300) !== lastDayTickBucket) { lastDayTickBucket = Math.floor(dayTicks / 300); applyDay(); }
-  clouds.children.forEach(m => { m.position.x += dt * 1.1; if (m.position.x > 150) m.position.x = -70; });
+  clouds.children.forEach(m => { m.position.x += dt * 1.1; if (m.position.x - pos.x > 110) m.position.x -= 220; else if (m.position.x - pos.x < -110) m.position.x += 220; if (m.position.z - pos.z > 110) m.position.z -= 220; else if (m.position.z - pos.z < -110) m.position.z += 220; });   // r229：云随风漂移 + 相对玩家回绕（环绕玩家存在但不随玩家平移）
 
   if (dead || sleeping) {              // 死亡画面 / 睡觉渐暗：冻结玩家，生物与时间继续
     if (sleeping) {
@@ -7262,7 +7262,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const uiPause = invOpenFlag || wbOpenFlag || furnaceOpen || chestOpen || recipeOpenFlag || achPanelOpenFlag || settingsOpenFlag || statsOpenFlag;
   if (started && !uiPause) update(dt);
-  else { clouds.children.forEach(m => { m.position.x += dt * 1.1; if (m.position.x > 150) m.position.x = -70; }); skyGroup.position.copy(camera.position); }
+  else { clouds.children.forEach(m => { m.position.x += dt * 1.1; if (m.position.x - pos.x > 110) m.position.x -= 220; else if (m.position.x - pos.x < -110) m.position.x += 220; if (m.position.z - pos.z > 110) m.position.z -= 220; else if (m.position.z - pos.z < -110) m.position.z += 220; }); skyGroup.position.copy(camera.position); }   // r229：云随风漂移 + 相对玩家回绕
   // 流式世界：玩家跨区块时加载新区块 / 卸载远处区块；云跟随玩家（无限地图下云不会消失）
   const pcx = Math.floor(pos.x / CS), pcz = Math.floor(pos.z / CS);
   if (pcx !== lastChunkX || pcz !== lastChunkZ) { lastChunkX = pcx; lastChunkZ = pcz; ensureChunks(pos.x, pos.z, false); }
@@ -7272,7 +7272,7 @@ function loop(now) {
   processPendingMesh(2, 6);                    // r181：网格重建按 6ms 预算切片推进（旧版一帧最多 3 个整区块 15-30ms 同步）
   processPendingRelight(1);                    // 每帧清 1 个「含光源区块被丢弃」后周围残留的亮度
   processRepaint(6, 4);                        // r172：8→6，昼夜周期重绘摊得更平；r187：4ms 时间闸
-  clouds.position.x = pos.x; clouds.position.z = pos.z;
+  // r229：云不再每帧吸附玩家位置——改为随风漂移 + 相对玩家回绕（见 update/loop），云不随玩家平移
   if (started && !uiPause) { updateMining(dt); updateWater(); updateLava(dt); }   // r214：岩浆流动每帧驱动（内部 1.5s 步进）
   if (started && !uiPause) updateXPOrbs(dt);                     // r216：经验球吸引/吸收（暂停即停）
   // r169：准星选中方块描边跟随（界面打开/未开始时隐藏）

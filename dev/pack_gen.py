@@ -16,7 +16,7 @@ TMP = os.environ['TEMP']
 MAP = {
     0:  ('blocks/grass_top.png', 'tint', (150, 210, 90)),
     1:  ('blocks/grass_side.png', 'green', None),
-    2:  ('blocks/dirt.png', None, None),
+    2:  ('blocks/dirt.png', 'lit', 1.32),   # r229：泥土提亮 1.32×（与草侧泥土部分 green_remap 的 1.32× 统一，消除「泥土块偏暗、草侧泥土亮」不一致）
     3:  ('blocks/stone.png', None, None),
     4:  ('blocks/cobblestone.png', None, None),
     5:  ('blocks/sand.png', 'soft', 0.7),
@@ -44,7 +44,7 @@ MAP = {
     27: ('blocks/leaves_spruce.png', 'leafproc', (70, 112, 62)),
     28: ('items/apple.png', None, None),
     29: ('items/porkchop_raw.png', None, None),
-    30: ('blocks/torch_on.png', None, None),
+    # 30 火把图标：r229 改用程序化 makeTile case 30（黄色→淡黄火焰头），不再用原版 torch_on.png（偏橙）——用户要求火把头黄色基调
     31: ('blocks/door_wood_lower.png', 'flatten', None),
     33: ('blocks/wool_colored_white.png', None, None),
     34: ('items/beef_raw.png', None, None),
@@ -248,7 +248,7 @@ def scale_px(im, f):
     return im
 
 # 逐 tile 追加提亮（全局 lift 之后仍偏暗的：草/石类/矿石/黑曜石）与压暗（雪原过曝）
-EXTRA_GAMMA = {0: 1.16, 1: 1.10, 3: 1.12, 4: 1.10, 13: 1.08, 14: 1.08, 15: 1.06,
+EXTRA_GAMMA = {0: 1.16, 1: 1.10, 2: 1.16, 3: 1.12, 4: 1.10, 13: 1.08, 14: 1.08, 15: 1.06,
                17: 1.55, 20: 1.12, 21: 1.12, 34: 1.12, 35: 1.12, 36: 1.12,
                45: 1.10, 46: 1.10, 47: 1.10, 102: 1.35, 104: 1.15, 108: 1.2, 1: 1.16}
 FORCE_OPAQUE = {108}   # 仙人掌贴图强制不透明（alphaTest 孔洞会造成「透视」）
@@ -338,6 +338,8 @@ for tile, (path, op, arg) in sorted(MAP.items()):
         if did: flattened.append(tile)
     elif op == 'soft':
         im = soften(im, arg or 0.55); note += ' soft'
+    elif op == 'lit':
+        im = scale_px(im, arg or 1.0); note += ' lit×%s' % (arg,)   # r229：线性提亮（泥土等偏暗材质统一提亮用）
     elif op == 'tintn':
         im = tint_norm(im, arg); note += ' tint-norm'
     elif op == 'tintnfl':
