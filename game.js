@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 184;   // r188：170→176；r218：→177；r219：→178；r220：178=红石粉 179=拉杆座 180/181=拉杆杆（灭/亮）182/183=红石灯（灭/亮）
+const TILE = 16, NTILE = 186;   // r188：170→176；r218：→177；r219：→178；r220：178=红石粉 179=拉杆座 180/181=拉杆杆（灭/亮）182/183=红石灯（灭/亮）；r222：→186（184=草径顶 185=草径侧）
 const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
@@ -874,6 +874,18 @@ function makeTile(kind) {
       drawArmor(3, kind - 86); break;
     case 89: case 90: case 91: case 92: case 93: case 94: case 95: case 96: case 97: case 98:
       drawCrack(kind - 89); break;      // 挖掘裂纹 10 阶段
+    case 184: // 草径顶（r222）：泥土小径 + 草痕边缘（原版 grass_path_top 风格；PACK_TEX 原版贴图会覆盖）
+      noiseFill('#8f6b4a', ['#7d5c3e', '#97744f', '#866043']);
+      for (let i = 0; i < 14; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#6e4c2c');
+      for (let i = 0; i < 9; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#74b551');
+      break;
+    case 185: // 草径侧（r222）：上缘草皮 + 下部泥土（原版 grass_path_side 风格）
+      noiseFill('#866043', ['#79553a', '#8f6b4a', '#97744f']);
+      for (let x = 0; x < 16; x++) {
+        const d = 2 + Math.floor(rnd() * 2);
+        for (let y = 0; y < d; y++) px(x, y, ['#74b551', '#69a44a', '#7ec05e'][Math.floor(rnd() * 3)]);
+      }
+      break;
   }
   return c;
 }
@@ -967,6 +979,7 @@ const BLOCKS = [
   { name: '红石粉', tile: 178, shape: 'plant', transparent: true, cutout: true },   // id 74（r220）：导线 15 级衰减（原版 [Redstone Dust] wikitext）
   { name: '拉杆', tile: 179, shape: 'plant', transparent: true },   // id 75（r220）：电源（meta bit0=开）；右键 toggle
   { name: '红石灯', tile: 182 },   // id 76（r220）：消费者（meta bit0=亮；亮=183 贴图+自发光乘数）
+  { name: '草径', tile: 184, side: 185, bottom: 2 },   // id 77（r222）：村庄小径（原版 grass_path 贴图；顶=184 侧=185 底=泥土 2）
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1052,8 +1065,8 @@ const furnaceLit = (x, y, z) => { const f = furnaces.get(cellKey(x, y, z)); retu
 // 本格光源值（燃烧熔炉动态发光）
 const srcOf = (id, x, y, z) => id === 32 && furnaceLit(x, y, z) ? 15 : (LIGHT_SRC[id] || 0);   // r183：点燃熔炉 14→15
 // 挖掘硬度与所需工具（仅生存模式生效）；min 为所需工具档位（0=任意）
-const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6 };
-const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel' };
+const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6 };
+const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel' };
 const MIN_TIER = { 3: 1, 4: 1, 13: 1, 16: 4, 19: 1, 20: 2, 32: 1, 34: 3, 35: 3, 36: 3 };   // 石头需木镐、铁矿需石镐、金/钻需铁镐、黑曜石需钻镐
 const TOOL_SPEED = [2, 4, 6, 8];
 // 工具耐久（原版式：木59/石131/铁250/钻791；剪刀 238；tier 0 或 dur 字段缺失=无限耐久）
@@ -1765,6 +1778,7 @@ const SFX_GROUP = {
   42: 'grass', 43: 'sand', 44: 'glass',
   12: 'stone', 31: 'wood', 32: 'stone', 33: 'wood', 35: 'stone', 37: 'wool', 45: 'dirt',   // r194：补齐功能方块的脚步/破坏音组
   38: 'grass', 39: 'grass', 40: 'grass', 41: 'grass', 46: 'grass', 47: 'grass', 48: 'grass', 49: 'wood', 68: 'wood',
+  77: 'dirt',   // r222：草径脚步/破坏音同泥土
 };
 function playBreak(id) {
   const g = SFX_GROUP[id] || 'stone';
@@ -5469,29 +5483,59 @@ function villageStamp(cx, cz, chunk) {
     const i = cidx(x & 15, y, z & 15);
     chunk.blocks[i] = id; chunk.meta[i] = 0;
   };
-  // r221：整平村庄地表到 h0（削高填低 + 草皮），保证木屋/麦田落在平地上
-  for (let dx = 0; dx <= 16; dx++) for (let dz = 0; dz <= 6; dz++) {
+  // r222：整平村庄地表到 h0（削高填低 + 草皮），保证房屋/小径/麦田落在平地上
+  for (let dx = 0; dx <= 18; dx++) for (let dz = 0; dz <= 12; dz++) {
     const x = site.ox + dx, z = site.oz + dz;
     const th = surfaceHeight(x, z);
     if (th > h0) for (let y = h0 + 1; y <= th; y++) put(x, y, z, AIR);
     else if (th < h0) for (let y = th + 1; y < h0; y++) put(x, y, z, 2);
     put(x, h0, z, 1);
   }
-  for (let dx = 0; dx <= 8; dx++) for (let dz = 0; dz <= 6; dz++) {
-    const x = site.ox + dx, z = site.oz + dz;
-    const per = dx === 0 || dx === 8 || dz === 0 || dz === 6;
-    for (let y = h0 + 1; y <= h0 + 3; y++) {
-      if (per) put(x, y, z, (dx === 0 || dx === 8) && (dz === 0 || dz === 6) ? 7 : 6);
-      else put(x, y, z, AIR);   // 内部清空（连带清掉穿模树冠）
+  // ---- r222 完整村庄：木屋×3 + 中央水井 + 草径路网 + 路灯 + 围栏麦田 ----
+  const house = (x0, z0, w, d, doorSide) => {   // 木屋：原木角柱+木板墙+平屋顶+门洞+玻璃窗（doorSide: n/s/w/e = 门朝向的墙）
+    const x1 = x0 + w - 1, z1 = z0 + d - 1;
+    for (let dx = x0; dx <= x1; dx++) for (let dz = z0; dz <= z1; dz++) {
+      const per = dx === x0 || dx === x1 || dz === z0 || dz === z1;
+      for (let y = h0 + 1; y <= h0 + 3; y++) put(dx, y, dz, per ? ((dx === x0 || dx === x1) && (dz === z0 || dz === z1) ? 7 : 6) : AIR);
+      put(dx, h0 + 4, dz, 6);   // 平屋顶
     }
-    put(x, h0 + 4, z, 6);   // 平屋顶
-  }
-  put(site.ox + 4, h0 + 1, site.oz, AIR); put(site.ox + 4, h0 + 2, site.oz, AIR);   // 门洞（前墙中）
-  put(site.ox + 2, h0 + 2, site.oz, 9); put(site.ox + 6, h0 + 2, site.oz, 9);   // 玻璃窗
-  for (let fx = 0; fx < 5; fx++) for (let fz = 0; fz < 3; fz++) {   // 麦田：泥土 + 成熟小麦
-    put(site.ox + 12 + fx, h0, site.oz + fz, 2);
-    put(site.ox + 12 + fx, h0 + 1, site.oz + fz, 48);
-  }
+    const mx = x0 + (w >> 1), mz = z0 + (d >> 1);
+    if (doorSide === 's') { put(mx, h0 + 1, z1, AIR); put(mx, h0 + 2, z1, AIR); put(x0 + 1, h0 + 2, z1, 9); put(x1 - 1, h0 + 2, z1, 9); }
+    else if (doorSide === 'n') { put(mx, h0 + 1, z0, AIR); put(mx, h0 + 2, z0, AIR); put(x0 + 1, h0 + 2, z0, 9); put(x1 - 1, h0 + 2, z0, 9); }
+    else if (doorSide === 'w') { put(x0, h0 + 1, mz, AIR); put(x0, h0 + 2, mz, AIR); }
+    else { put(x1, h0 + 1, mz, AIR); put(x1, h0 + 2, mz, AIR); }
+  };
+  const well = (wx, wz) => {   // 中央水井：圆石围圈 + 中心水 + 四角栅栏柱 + 木板顶
+    for (let dx = wx - 1; dx <= wx + 1; dx++) for (let dz = wz - 1; dz <= wz + 1; dz++) {
+      const corner = (dx === wx - 1 || dx === wx + 1) && (dz === wz - 1 || dz === wz + 1);
+      put(dx, h0 + 1, dz, (dx === wx && dz === wz) ? 11 : 4);
+      if (corner) { put(dx, h0 + 2, dz, 29); put(dx, h0 + 3, dz, 29); }
+      put(dx, h0 + 4, dz, 6);
+    }
+  };
+  const farm = (fx0, fz0, fw, fd) => {   // 麦田：栅栏围圈 + 泥土 + 成熟小麦
+    for (let dx = fx0; dx < fx0 + fw; dx++) for (let dz = fz0; dz < fz0 + fd; dz++) {
+      const per = dx === fx0 || dx === fx0 + fw - 1 || dz === fz0 || dz === fz0 + fd - 1;
+      if (per) put(dx, h0 + 1, dz, 29);
+      else { put(dx, h0, dz, 2); put(dx, h0 + 1, dz, 48); }
+    }
+  };
+  const lamp = (x, z) => { put(x, h0 + 1, z, 29); put(x, h0 + 2, z, 25); };   // 路灯：栅栏柱 + 火把
+  const pathAt = (x, z) => put(x, h0, z, 77);   // 草径小径
+  house(site.ox + 1, site.oz + 1, 6, 4, 's');    // 木屋 A：门朝南（向广场）
+  house(site.ox + 12, site.oz + 1, 6, 4, 's');   // 木屋 B
+  house(site.ox + 1, site.oz + 8, 5, 4, 'n');    // 木屋 C：门朝北
+  well(site.ox + 9, site.oz + 6);                // 中央水井
+  farm(site.ox + 11, site.oz + 8, 7, 5);         // 东南麦田（栅栏 + 15 格成熟小麦）
+  // 草径路网：主街（东西，避开水井）+ 各房门 spur
+  for (let dx = 2; dx <= 7; dx++) pathAt(site.ox + dx, site.oz + 6);
+  for (let dx = 11; dx <= 16; dx++) pathAt(site.ox + dx, site.oz + 6);
+  pathAt(site.ox + 4, site.oz + 5);    // A 房门 spur
+  pathAt(site.ox + 15, site.oz + 5);   // B 房门 spur
+  pathAt(site.ox + 3, site.oz + 7);    // C 房门 spur（向北接主街）
+  // 路灯（广场四角，避开房屋/麦田）
+  lamp(site.ox + 7, site.oz + 4); lamp(site.ox + 11, site.oz + 4);
+  lamp(site.ox + 7, site.oz + 8); lamp(site.ox + 11, site.oz + 7);
 }
 // ---------- r220 红石基础：拉杆（源 15）/ 红石粉（导线 15 级衰减）/ 红石灯（消费者）（原版 [Redstone Dust] wikitext：信号 0~15、每格减 1、最大 15 格） ----------
 const rsLevers = new Set(), rsLamps = new Set();

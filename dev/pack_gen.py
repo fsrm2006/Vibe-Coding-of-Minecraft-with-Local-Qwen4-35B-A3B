@@ -121,6 +121,9 @@ MAP = {
     117: ('items/flint_and_steel.png', None, None),
     118: ('items/shears.png', None, None),
     122: ('blocks/furnace_top.png', None, None),
+
+    184: ('blocks/grass_path_top.png', None, None),    # r222 草径顶（村庄小径）
+    185: ('blocks/grass_path_side.png', None, None),   # r222 草径侧（原版干草檐+泥土，仅全局提亮，与草地一致）
 }
 
 def median_opaque(px):

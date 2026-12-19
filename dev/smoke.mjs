@@ -4246,14 +4246,21 @@ if (process.env.FUZZ === '1') {
     ck.eggT = 0.01;
     pump(3);
     if (mc.dropsRef().filter(o => o.id === 144).length < 1 && !hasItem(144)) throw new Error('r217：鸡未产蛋');
-    const sx = Math.floor(pcur.x) - 2, sz = Math.floor(pcur.z);
-    const sm = mc.spawnMob('sheep', sx + 0.5, mc.surfaceHeightRef(sx, sz) + 1, sz + 0.5);
+    // r217 健壮性：在玩家头顶上方搭一块悬浮 3×3 草皮平台（隔离村庄整平/水流/地形起伏干扰），
+    // 旧版在玩家附近搜自然草块，会被出生点旁的村庄农田/水井/房屋干扰（羊坠落或落水）→「未吃草」误报。
+    const bx = Math.floor(pcur.x) - 3, bz = Math.floor(pcur.z);
+    const platY = Math.floor(pcur.y) + 3;
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+      const tx = bx + dx, tz = bz + dz;
+      for (let y = platY; y <= platY + 5; y++) mc.set(tx, y, tz, 0);   // 清空平台空间
+      mc.set(tx, platY, tz, 1);                                        // 草皮底层
+    }
+    const sx = bx, sz = bz;
+    const sm = mc.spawnMob('sheep', sx + 0.5, platY + 1, sz + 0.5);
     sm.sheared = true; sm.woolT = 0.01;
-    const gy = Math.floor(sm.pos.y) - 1;
-    if (mc.get(sx, gy, sz) !== 1) throw new Error('r217：羊测试位脚下非草方块（gy=' + gy + ' id=' + mc.get(sx, gy, sz) + '）');
-    pump(2);
+    pump(3);
     if (sm.sheared) throw new Error('r217：羊未吃草 regrow 羊毛');
-    if (mc.get(sx, gy, sz) !== 2) throw new Error('r217：草方块未被吃成泥土');
+    if (mc.get(sx, platY, sz) !== 2) throw new Error('r217：草方块未被吃成泥土');
     mc.mobsRef().slice().forEach(m => mc.removeMob(m));
     console.log('ASSERT r217：鸡产蛋（物品实体）+ 羊吃草 regrow 羊毛（草→泥土） ✓');
   }
@@ -4342,17 +4349,25 @@ if (process.env.FUZZ === '1') {
     for (let dx = 1; dx <= 4; dx++) mc.set(lx - 1 + dx, gy, cz, 0);   // 清理摆放格
     console.log('ASSERT r220：红石 15 级衰减 + 拉杆源 + 红石灯亮灭 ✓');
   }
-  // r221 村庄结构生成：原点附近应存在木屋木板墙 + 麦田成熟小麦
+  // r221/r222 村庄结构生成：扫描原点附近 4 个村庄组区域（ox=vx*64+20, oz=vz*64+20），
+  // 按 h0（村庄地平面）固定窗口统计 木屋木板/麦田小麦/水井圆石/草径——不再依赖自然 surfaceHeight 采样（村庄整平后两者脱钩）
   {
-    let planks = 0, wheat = 0;
-    for (let x = -80; x <= 80; x += 2) for (let z = -80; z <= 80; z += 2) {
-      const sh = mc.surfaceHeightRef(x, z);
-      if (mc.get(x, sh + 3, z) === 6 || mc.get(x, sh + 4, z) === 6) planks++;
-      if (mc.get(x, sh + 1, z) === 48) wheat++;
+    let planks = 0, wheat = 0, cobble = 0, gpath = 0;
+    for (const [vx, vz] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
+      const ox = vx * 64 + 20, oz = vz * 64 + 20;
+      const h0 = mc.surfaceHeightRef(ox, oz);
+      for (let dx = 0; dx <= 18; dx++) for (let dz = 0; dz <= 12; dz++) {
+        const x = ox + dx, z = oz + dz;
+        for (let y = h0 - 1; y <= h0 + 6; y++) {
+          const id = mc.get(x, y, z);
+          if (id === 6) planks++; else if (id === 48) wheat++; else if (id === 4) cobble++; else if (id === 77) gpath++;
+        }
+      }
     }
     if (planks < 20) throw new Error('r221：原点附近未发现村庄木屋（木板采样=' + planks + '）');
     if (wheat < 5) throw new Error('r221：村庄麦田未生成（成熟小麦采样=' + wheat + '）');
-    console.log('ASSERT r221：村庄生成（木屋木板+' + planks + '/麦田小麦+' + wheat + '） ✓');
+    if (gpath < 5) throw new Error('r222：村庄草径小径未生成（草径采样=' + gpath + '）');
+    console.log('ASSERT r221/r222：村庄生成（木屋木板+' + planks + '/麦田小麦+' + wheat + '/水井圆石+' + cobble + '/草径+' + gpath + '） ✓');
   }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
