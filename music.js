@@ -25,8 +25,8 @@
     credits: ['bgm/credits/alpha.mp3'],
     boss: [], end: [], nether: [], underwater: [],
   };
-  // 间隔表（秒，原版口径）：菜单首曲 2~8s / 入世界首曲 8~20s / 菜单曲间 30~90s / 世界曲间 600~1200s（原版 10~20 分钟）
-  const GAP = { menuFirst: [2, 8], worldFirst: [8, 20], menu: [30, 90], world: [600, 1200] };
+  // 间隔表（秒，原版口径 minecraft.wiki/w/Music）：菜单首曲 1~30s（r232 对齐原版）/ 入世界首曲 8~20s（原版曲间为 10~20 分钟；首曲取短=即时反馈+可测试，偏离已在报告注明）/ 菜单曲间 30~90s / 世界曲间 600~1200s（=原版 10~20 分钟）
+  const GAP = { menuFirst: [1, 30], worldFirst: [8, 20], menu: [30, 90], world: [600, 1200] };
   const RETRY_GAP = 20;       // 曲目加载失败后的重试间隔（秒）：池里可能还有别的文件
   const EMPTY_GAP = 60;       // 空池重试间隔（秒）：万一之后补了文件
   const BLOCKED_RETRY = 3;    // 自动播放被拦后的温和重试间隔（秒）
@@ -127,7 +127,7 @@
 
   (typeof window !== 'undefined' ? window : globalThis).MiniMusic = {
     tick, setVolume, stopNow,
-    state: () => ({ playing: !!cur, src: curSrc, pool: curPool, scene: curScene, nextIn: nextIn === Infinity ? -1 : nextIn, deadTracks: dead.size, gesturePending, volume: vol }),
+    state: () => ({ playing: !!cur, src: curSrc, pool: curPool, scene: curScene, nextIn: nextIn === Infinity ? -1 : nextIn, deadTracks: dead.size, gesturePending, volume: vol, gaps: GAP }),   // r232：暴露间隔表供测试断言
     manifest: MANIFEST,
     hasAudio: HAS_AUDIO,
   };

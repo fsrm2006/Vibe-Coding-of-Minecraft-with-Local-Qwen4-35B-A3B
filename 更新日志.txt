@@ -595,3 +595,11 @@ r231（BGM 音乐系统：原版式情境选曲 + 音量可调 + 缺文件健壮
 - 健壮性：曲目文件缺失/解码失败 → 本会话标记 dead 跳过 + 告警一次，20s 后重试池内其它曲；整池为空 → 静默（原版「诡异森林无音乐」同款降级），60s 定期重试；浏览器自动播放被拦（NotAllowedError）→ 等首次用户交互（pointerdown/keydown）自动重试；无 Audio 的无头环境整体 no-op。
 - game.js 接线：settings.musicVol（默认 0.5，localStorage 独立持久化，与音效主音量 masterGain 分开）；主循环每帧 MiniMusic.tick，ctx={inWorld: started||everInWorld, creative, headInWater: headUnderwater()}——暂停菜单里 BGM 继续放世界情境音乐（everInWorld 标记，原版 1.21.6+ 暂停音乐不停）；设置面板新增「音乐音量」滑条 + 百分比显示。
 - 断言：smoke 设置往返块扩展 musicVol 读回；新增 r231 块独立加载 music.js 用 Audio 桩驱动 tick——情境选池（菜单/主世界/创造）、场景切换即停、常规池不打断、缺文件跳过换曲、空池静默、setVolume 即时+钳制六组全过；回归 smoke PASS（exit 0，fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r231。
+
+r232（音乐原版审计 + 移除营火 + 自绘材质换原版 + 悬停 0.3s 显名）
+- 用户 r232 四项（m30221）：①音乐原版审计 ②移除营火 ③自绘材质尽量换原版 ④背包/创造栏悬停 0.3 秒显名。
+- 音乐审计：菜单首曲间隔 2~8s→1~30s（menuFirst，对齐原版菜单音乐口径）；世界曲间 600~1200s（=原版主世界 10~20 分钟）保留；入世界首曲 8~20s 保留（原版入世界后不久即播首曲，取短=即时反馈+可测试，偏离已在交付报告注明）；music.js state() 暴露 gaps 供断言。
+- 移除营火：worldgen 营火（矿井露天入口营地 game.js:1444 / terrainWorker.js:211 双份）改注释——营地中心留空、平台与箱子战利品保留；创造栏 CREATIVE_LIST 过滤 REMOVED_BLOCKS=Set{49}（不可再取）；BLOCKS[49] 槽位保留（防 id 移位、旧档兼容）；keepPlaceable 测试同步过滤。
+- 自绘材质换原版：pack_gen.py MAP 追加 40 条——栅栏(32)=planks_oak、耕地(129)、小麦(130-132)、岩浆(134 crop0)、芦苇(135)、蓝花(136)、羊毛 16 色(137-151)、指南针(152)、地图(153)、小麦/面包/线/骨头/火药/箭(155-160)、钓鱼竿(162)、桶×3(163-165)、染料×4(166-169)、梯子(170)、TNT(171)、骨粉(172=dye_powder_white)、鸡蛋(173)、平滑石头(176=stone_slab_top)、红石灯(182-183)、花盆(191 flatten)；textures.js 重生成 170 tiles 107485 字节、无 MISSING。
+- 悬停显名：scheduleTip 延时 1000→300ms（game.js:4933），背包槽(4890)与创造栏槽(5013)共用——背包/创造栏均悬停 0.3 秒显名。
+- 回归：smoke PASS（exit 0，fps 62；tooltip 0.3s 分段断言、r231 音乐、r232 营火移除、worker 地形一致、staged chunks 全过）+ probe ALL EDGE OK + probe-ui OK；构建号 r232。

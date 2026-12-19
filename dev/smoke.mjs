@@ -1959,9 +1959,11 @@ async function run() {
 
   // ---- 创造物品栏：标签页 / 搜索 / 模板永不减少 / Shift 直入背包 ----
   const picker = mc.creativePickEl();
-  if (picker.children.length < mc.PLACEABLE.length) throw new Error(`创造面板缺少方块：${picker.children.length}`);
+  const keepPlaceable = mc.PLACEABLE.filter(id => !mc.REMOVED_BLOCKS.has(id));   // r232：已移除方块（营火49）不再要求出现在创造栏
+  if (picker.children.length < keepPlaceable.length) throw new Error(`创造面板缺少方块：${picker.children.length}`);
   const allIds = new Set(mc.creativeIds());
-  if (mc.PLACEABLE.some(id => !allIds.has(id))) throw new Error('创造物品栏缺少方块');
+  if (keepPlaceable.some(id => !allIds.has(id))) throw new Error('创造物品栏缺少方块');
+  if (mc.REMOVED_BLOCKS.has(49) && allIds.has(49)) throw new Error('r232：已移除的营火(49)不应出现在创造栏');
   if (Object.keys(mc.ITEMS).some(id => !allIds.has(Number(id)))) throw new Error('创造物品栏缺少物品（应自动包含全部 ITEMS）');
   if (!allIds.has(117)) throw new Error('创造物品栏缺少熟羊肉');
   picker.children[0].handlers.click();
@@ -2018,19 +2020,21 @@ async function run() {
   if (tabRow.style.display !== 'flex' || searchBox.style.display !== 'block') throw new Error(`创造模式应显示创造栏按钮与搜索框：tabs=${tabRow.style.display} search=${searchBox.style.display}`);
   console.log('ASSERT creative picker: 分标签 + 搜索 + 模板永不减少 + Shift 直入背包，生存隐藏面板与按钮/搜索框 ✓');
 
-  // ---- UI：悬停 1 秒显示物品名 / 右键不弹浏览器菜单 / 工作台与熔炉点击 · Shift · 拖拽 ----
+  // ---- UI：悬停 0.3 秒显示物品名（r232 1s→0.3s）/ 右键不弹浏览器菜单 / 工作台与熔炉点击 · Shift · 拖拽 ----
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   mc.setCreative(false);
   mc.addItem(232, 1);
   const hbTip = document.getElementById('hotbar').children;
   hbTip[0].handlers.mouseenter({ clientX: 60, clientY: 60 });
-  if (mc.tipRef().shown) throw new Error('悬停不足 1 秒就显示名称');
-  await sleep(1100);
-  if (!mc.tipRef().shown || !mc.tipRef().text.includes('铁剑')) throw new Error(`悬停 1 秒应显示物品名：${JSON.stringify(mc.tipRef())}`);
+  if (mc.tipRef().shown) throw new Error('悬停不足 0.3 秒就显示名称');
+  await sleep(150);
+  if (mc.tipRef().shown) throw new Error('r232：悬停 0.15 秒（<0.3s）不应显示名称');
+  await sleep(350);
+  if (!mc.tipRef().shown || !mc.tipRef().text.includes('铁剑')) throw new Error(`悬停 0.3 秒应显示物品名：${JSON.stringify(mc.tipRef())}`);
   if (!mc.tipRef().text.includes('伤害 6')) throw new Error(`tooltip 应带副文案：${mc.tipRef().text}`);
   hbTip[0].handlers.mouseleave();
   if (mc.tipRef().shown) throw new Error('离开格子后应隐藏 tooltip');
-  console.log('ASSERT tooltip: 悬停 1 秒显示物品名与副文案，离开隐藏 ✓');
+  console.log('ASSERT tooltip: 悬停 0.3 秒显示物品名与副文案（0.15s 不显 / 0.5s 显），离开隐藏 ✓');
 
   let prevented = 0;
   for (const id of ['game', 'invOverlay', 'wbOverlay', 'furnaceOverlay', 'chestOverlay']) {
@@ -3171,9 +3175,9 @@ async function run() {
   if (document.getElementById('hotbar').children[1] !== liveHot) throw new Error('单击后快捷栏被重建：槽元素已脱离文档');
   // tooltip 的 mouseleave 同样依赖这个元素：元素不重建，悬停提示才会正常消失
   liveHot.handlers.mouseenter(mk({ clientX: 40, clientY: 40 }));
-  if (mc.tipRef().shown) throw new Error('悬停不足 1 秒就显示名称');
-  await sleep(1100);
-  if (!mc.tipRef().shown) throw new Error('悬停 1 秒没出 tooltip（元素被重建会让 mouseleave/重绘失效）');
+  if (mc.tipRef().shown) throw new Error('悬停不足 0.3 秒就显示名称');
+  await sleep(500);
+  if (!mc.tipRef().shown) throw new Error('悬停 0.3 秒没出 tooltip（元素被重建会让 mouseleave/重绘失效）');
   liveHot.handlers.mouseleave(mk({}));
   if (mc.tipRef().shown) throw new Error('离开格子后 tooltip 没隐藏');
   // 拖拽仍按格子数均分，且松键的 mouseup / click 不会再重复放一份
@@ -3575,11 +3579,12 @@ async function run() {
       new Function('window', 'document', musicSrc)(globalThis, document);
       const mm = globalThis.MiniMusic;
       if (!mm || !mm.hasAudio) throw new Error('r231：music.js 未暴露 MiniMusic（或 hasAudio 为 false）');
+      if (JSON.stringify(mm.state().gaps.menuFirst) !== '[1,30]') throw new Error('r232：菜单首曲间隔应=原版 1~30 秒：' + JSON.stringify(mm.state().gaps));
       const pumpTo = (ctx, maxIter) => { for (let i = 0; i < maxIter && !mm.state().playing; i++) mm.tick(0.5, ctx); return mm.state(); };
-      // 1) 菜单场景：首曲 2~8 秒后来自 menu 池
+      // 1) 菜单场景：首曲 1~30 秒后来自 menu 池（r232 对齐原版 wiki 口径）
       mm.tick(0.016, { inWorld: false });
       if (mm.state().scene !== 'menu' || mm.state().playing) throw new Error('r231：菜单初始状态异常：' + JSON.stringify(mm.state()));
-      let st = pumpTo({ inWorld: false }, 40);
+      let st = pumpTo({ inWorld: false }, 70);   // r232：0.5s×70=35s ≥ menuFirst 30s 上限
       if (!st.playing || st.pool !== 'menu' || st.src.indexOf('bgm/menu/') !== 0) throw new Error('r231：菜单首曲异常：' + JSON.stringify(st));
       // 2) 进世界：菜单音乐立即停，首曲 8~20 秒后来自主世界池
       mm.tick(0.016, { inWorld: true });
@@ -3619,6 +3624,15 @@ async function run() {
       globalThis.Audio = prevAudio;
       if (prevMusic) globalThis.MiniMusic = prevMusic; else delete globalThis.MiniMusic;
     }
+  }
+
+  // ---- r232 营火移除：创造栏不可取 + BLOCKS 槽位保留（id 稳定，旧档兼容）----
+  {
+    const cl = mc.CREATIVE_LIST;   // 顶层钩子属性（mc.DEF 是 BLOCKS 数组本身，见 middle-pick 断言 mc.DEF[id].name）
+    if (cl.includes(49)) throw new Error('r232：营火(49)不应再出现在创造栏');
+    if (!mc.DEF[49] || mc.DEF[49].name !== '营火') throw new Error('r232：BLOCKS[49] 营火槽位应保留（防 id 移位）');
+    if (!cl.includes(29) || !cl.includes(68)) throw new Error('r232：CREATIVE_LIST 过滤误伤其他方块（栅栏29/梯子68 应在）');
+    console.log('ASSERT r232：营火已从创造栏移除、id 槽位保留（旧档兼容）、过滤不误伤 ✓');
   }
 
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----

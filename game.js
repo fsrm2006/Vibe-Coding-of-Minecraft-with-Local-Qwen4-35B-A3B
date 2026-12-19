@@ -1038,7 +1038,7 @@ const BLOCKS = [
   { name: '小麦幼苗', tile: 130, transparent: true, shape: 'plant' },
   { name: '小麦中期', tile: 131, transparent: true, shape: 'plant' },
   { name: '小麦', tile: 132, transparent: true, shape: 'plant' },
-  { name: '营火', tile: 133, top: 137, glow: true },                 // 光源 + 烹饪架（r169）；r184：顶面专属贴图 137（原版式俯视）
+  { name: '营火', tile: 133, top: 137, glow: true },                 // r232 已移除（用户要求）：不再生成、创造栏不可取；槽位/贴图保留仅为旧档渲染兼容
   { name: '岩浆', tile: 134, transparent: true, glow: true },        // 液体：接触掉血、光源 15（r169）
   { name: '芦苇', tile: 135, transparent: true, shape: 'plant' },
   { name: '蓝花', tile: 136, transparent: true, shape: 'plant' },
@@ -1441,7 +1441,7 @@ function genChunk(cx, cz) {
             put(x + dx, h, z + dz, 1, 0);
             for (let y = h + 1; y <= h + 3; y++) put(x + dx, y, z + dz, AIR, 0);
           }
-          put(x, h + 1, z, 49, 0);                                    // 营地中心营火（满级光源）
+          // r232：营火已移除（用户要求）——营地中心留空，仅保留平台与箱子战利品
           if (free(x + 1, z)) { put(x + 1, h + 1, z, 33, 0); lootAt(x + 1, h + 1, z); }   // 营地箱子
         }
       } else {
@@ -4892,7 +4892,7 @@ function makeSlot(kind, i) {
   el.addEventListener('mouseleave', hideTip);
   return el;
 }
-// 悬停 1 秒显示物品名（原版 tooltip）：名称 + 副文案（食物回复 / 工具伤害 / 护甲点数 / 数量）
+// 悬停 0.3 秒显示物品名（r232 用户要求 1s→0.3s；原版 tooltip）：名称 + 副文案（食物回复 / 工具伤害 / 护甲点数 / 数量）
 const tipEl = document.getElementById('itemTip');
 let tipTimer = 0;
 let tipPos = { x: 0, y: 0 };
@@ -4930,7 +4930,7 @@ function scheduleTip(el, e) {
     tipEl.innerHTML = t.name + (t.sub ? `<div class="tipSub">${t.sub}</div>` : '');
     tipEl.style.display = 'block';
     placeTip();
-  }, 1000);
+  }, 300);   // r232：1s→0.3s（用户要求悬停 0.3 秒立刻显示名称）
 }
 function moveTip(e) { tipPos = { x: e.clientX, y: e.clientY }; if (tipEl.style.display === 'block') placeTip(); }
 function placeTip() {
@@ -4963,7 +4963,8 @@ function renderSlot(el, stack) {
   }
 }
 // 创造物品栏：自动包含全部方块与全部物品（新增方块/物品后无需改这里）
-const CREATIVE_LIST = [...new Set([...PLACEABLE, 12, ...Object.keys(ITEMS).map(Number)])];   // 基岩(12) 创造可取（生存仍不可得）
+const REMOVED_BLOCKS = new Set([49]);   // r232：已移除方块名单（营火=49；BLOCKS 槽位保留防 id 移位，旧档兼容）
+const CREATIVE_LIST = [...new Set([...PLACEABLE, 12, ...Object.keys(ITEMS).map(Number)])].filter(id => !REMOVED_BLOCKS.has(id));   // 基岩(12) 创造可取（生存仍不可得）；r232 起过滤已移除方块
 let creativeTab = 'all';                       // 创造物品栏标签页：all/build/tools/food/deco
 let creativeQuery = '';                        // 搜索关键词（按名称实时过滤）
 const CREATIVE_DECO = new Set([18, 25, 26, 27, 28, 29, 30, 31, 32, 33, 42, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91]);   // 42 海带归「装饰杂项」；r223：海晶灯/书架/干草捆/灵魂沙/花盆；r224：南瓜/南瓜灯/唱片机；r226：金/铁/钻石/煤块/海晶砖/苔石
@@ -7331,7 +7332,7 @@ requestAnimationFrame(loop);
 window.__mc = {
   scene, camera,
   get, set, raycastVoxel, ray, rayDir, raycastMob, camera, pos, vel, keys,
-  DEF: BLOCKS, ITEMS, PLACEABLE, WATER, WATER_LEVEL, H, CS, VIEW, surfaceTop,
+  DEF: BLOCKS, ITEMS, PLACEABLE, CREATIVE_LIST, REMOVED_BLOCKS, WATER, WATER_LEVEL, H, CS, VIEW, surfaceTop,   // r232：CREATIVE_LIST/REMOVED_BLOCKS 钩子（营火移除断言）
   flyRef: () => fly, sprintRef: () => sprintTapped, sneakRef: () => sneak,
   setFly: v => { fly = v; vel.y = 0; },
   yawRef: () => yaw, pitchRef: () => pitch, setYaw: v => { yaw = v; }, setPitch: v => { pitch = v; },

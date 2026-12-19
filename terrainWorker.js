@@ -208,7 +208,7 @@ window.__terrainWorkerMain = function () {
               put(x + dx, h, z + dz, 1, 0);
               for (let y = h + 1; y <= h + 3; y++) put(x + dx, y, z + dz, AIR, 0);
             }
-            put(x, h + 1, z, 49, 0);
+            // r232：营火已移除（同步主线程 genChunk）——营地中心留空，仅保留平台与箱子
             if (free(x + 1, z)) put(x + 1, h + 1, z, 33, 0);
           }
         } else {

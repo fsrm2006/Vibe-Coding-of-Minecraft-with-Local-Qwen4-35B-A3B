@@ -141,6 +141,54 @@ MAP = {
     201: ('blocks/prismarine_bricks.png', None, None),   # r226 海晶砖（原版 prismarine_bricks）
     202: ('blocks/cobblestone_mossy.png', None, None),   # r226 苔石（原版 cobblestone_mossy）
     203: ('blocks/mob_spawner.png', None, None),         # r227 刷怪笼（原版 mob_spawner 铁笼；cutout 镂空由程序化 case 203 兜底）
+    # ---- r232 自绘材质 → 原版 1.12.2 贴图（用户要求：桌面材质包优先、尽可能更换）----
+    32:  ('blocks/planks_oak.png', None, None),            # 橡木栅栏（原版栅栏模型即橡木木板材质）
+    129: ('blocks/farmland_dry.png', None, None),          # 耕地
+    130: ('blocks/wheat_stage_0.png', None, None),         # 小麦幼苗
+    131: ('blocks/wheat_stage_4.png', None, None),         # 小麦中期
+    132: ('blocks/wheat_stage_7.png', None, None),         # 成熟小麦
+    134: ('blocks/lava_still.png', 'crop0', None),         # 岩浆（动画条首帧）
+    135: ('blocks/reeds.png', None, None),                 # 芦苇
+    136: ('blocks/flower_blue_orchid.png', None, None),    # 蓝花（原版蓝兰花）
+    137: ('blocks/wool_colored_orange.png', None, None),   # 橙羊毛（营火移除后 137 归羊毛；原 case137 营火顶为死代码）
+    138: ('blocks/wool_colored_magenta.png', None, None),  # 品红羊毛
+    139: ('blocks/wool_colored_light_blue.png', None, None), # 淡蓝羊毛
+    140: ('blocks/wool_colored_yellow.png', None, None),   # 黄色羊毛
+    141: ('blocks/wool_colored_lime.png', None, None),     # 黄绿羊毛（lime）
+    142: ('blocks/wool_colored_pink.png', None, None),     # 粉红色羊毛
+    143: ('blocks/wool_colored_gray.png', None, None),     # 灰色羊毛
+    144: ('blocks/wool_colored_silver.png', None, None),   # 淡灰羊毛（原版 silver）
+    145: ('blocks/wool_colored_cyan.png', None, None),     # 青色羊毛
+    146: ('blocks/wool_colored_purple.png', None, None),   # 紫色羊毛
+    147: ('blocks/wool_colored_blue.png', None, None),     # 蓝色羊毛
+    148: ('blocks/wool_colored_brown.png', None, None),    # 棕色羊毛
+    149: ('blocks/wool_colored_green.png', None, None),    # 绿色羊毛
+    150: ('blocks/wool_colored_red.png', None, None),      # 红色羊毛
+    151: ('blocks/wool_colored_black.png', None, None),    # 黑色羊毛
+    152: ('items/compass_00.png', None, None),             # 指南针（原版罗盘首帧）
+    153: ('items/map_empty.png', None, None),              # 地图（原版空地图）
+    155: ('items/wheat.png', None, None),                  # 小麦（物品）
+    156: ('items/bread.png', None, None),                  # 面包
+    157: ('items/string.png', None, None),                 # 线
+    158: ('items/bone.png', None, None),                   # 骨头
+    159: ('items/gunpowder.png', None, None),              # 火药
+    160: ('items/arrow.png', None, None),                  # 箭
+    162: ('items/fishing_rod_uncast.png', None, None),     # 钓鱼竿
+    163: ('items/bucket_empty.png', None, None),           # 空桶
+    164: ('items/bucket_water.png', None, None),           # 水桶
+    165: ('items/bucket_lava.png', None, None),            # 岩浆桶
+    166: ('items/dye_powder_red.png', None, None),         # 红染料（原版 dye_powder_red）
+    167: ('items/dye_powder_yellow.png', None, None),      # 黄染料
+    168: ('items/dye_powder_green.png', None, None),       # 绿染料
+    169: ('items/dye_powder_blue.png', None, None),        # 蓝染料
+    170: ('blocks/ladder.png', None, None),                # 梯子
+    171: ('blocks/tnt_side.png', None, None),              # TNT（单 tile 定义，顶/底共用侧贴图）
+    172: ('items/dye_powder_white.png', None, None),       # 骨粉（原版骨粉即白色染料粉贴图）
+    173: ('items/egg.png', None, None),                    # 鸡蛋
+    176: ('blocks/stone_slab_top.png', None, None),        # 平滑石头（原版 smooth stone 即石半砖顶贴图）
+    182: ('blocks/redstone_lamp_off.png', None, None),     # 红石灯（灭）
+    183: ('blocks/redstone_lamp_on.png', None, None),      # 红石灯（亮）
+    191: ('blocks/flower_pot.png', 'flatten', None),       # 花盆（压平透明防盆壁破洞）
 }
 
 def median_opaque(px):
