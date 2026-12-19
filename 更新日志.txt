@@ -546,3 +546,10 @@ r223（装饰与杂项·第一批：海晶灯 / 书架 / 干草捆 / 灵魂沙 /
 - 集成：NTILE 186→192；LIGHT_SRC +78:15；HARD（78/79/82=1.5、80/81=0.5）/TOOL_FOR（78 pick/79 axe/81 shovel）/SFX_GROUP（78 glass/79 wood/80 grass/81 sand/82 stone）/CREATIVE_DECO（78-82 装饰杂项分类）；boxesOf flowerpot 底部中心小碰撞盒；buildChunk flowerpot 渲染（陶土盆 box + meta 花时盆顶交叉面片）；tryPlace 花盆需地面支撑；useFlowerPot 右键栽种（手持花耗 1）/空手取回（掉花归零 meta）。
 - 决策：铁栏杆渲染尴尬（iron_bars 连续栅格贴图压扁）、地毯 16 色 UX 复杂、物品展示框/画/时钟/唱片机需特殊渲染或交互 → 推迟到后续装饰扩展批次。
 - 断言：smoke r223 块（5 方块定义/海晶灯光源 15/创造装饰分类/干草捆 tileOf 顶侧/放置读回/花盆栽种与取回 meta 往返）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r223。
+
+r224（装饰与杂项·第二批：南瓜 / 南瓜灯 / 唱片机）
+- 考据（原版材质包）：pumpkin_side/pumpkin_top/pumpkin_face_on/jukebox_side/jukebox_top 均在包内；荧石（id 17 tile 18 LIGHT_SRC 15）游戏已存在不重复加；地毯无原版贴图（用羊毛纹理）+16 色 UX 复杂、物品展示框/画/时钟需特殊渲染或交互 → 推迟到专门批次。
+- 实现：南瓜 id 83（tile 192 侧橙竖棱、顶/底 193 瓜蒂）；南瓜灯 id 84（tile 194 四面雕刻脸、顶/底 193）；唱片机 id 85（tile 195 侧深棕木纹、顶/底 196 喇叭圆）。
+- 贴图：pack_gen.py MAP 加 192-196（原版 pumpkin_side/pumpkin_top/pumpkin_face/jukebox_side/jukebox_top），重生成 textures.js（117 tiles）。
+- 集成：NTILE 192→197；LIGHT_SRC +84:15（南瓜灯，普通南瓜非光源）；HARD（83/84=1、85=2）/TOOL_FOR（83/84/85=axe）/SFX_GROUP（83/84/85=wood）/CREATIVE_DECO（83-85 装饰杂项分类）；tileOf top/side 自动走 def.top/def.tile。
+- 断言：smoke r224 块（3 方块定义/南瓜灯光源 15 且南瓜非光源/创造装饰分类/唱片机与南瓜 tileOf 顶侧/放置读回）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r224。

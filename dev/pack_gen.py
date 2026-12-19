@@ -129,6 +129,11 @@ MAP = {
     188: ('blocks/hay_block_side.png', None, None),    # r223 干草捆侧面（原版 hay_block_side 秸秆）
     189: ('blocks/hay_block_top.png', None, None),     # r223 干草捆顶/底（原版 hay_block_top 秸秆+捆带）
     190: ('blocks/soul_sand.png', None, None),         # r223 灵魂沙（原版 soul_sand 表情纹理）
+    192: ('blocks/pumpkin_side.png', None, None),      # r224 南瓜侧（原版 pumpkin_side 竖棱）
+    193: ('blocks/pumpkin_top.png', None, None),       # r224 南瓜顶/底（原版 pumpkin_top 瓜蒂）
+    194: ('blocks/pumpkin_face_on.png', None, None),   # r224 南瓜灯（原版 pumpkin_face_on 雕刻脸）
+    195: ('blocks/jukebox_side.png', None, None),      # r224 唱片机侧（原版 jukebox_side 木纹）
+    196: ('blocks/jukebox_top.png', None, None),       # r224 唱片机顶（原版 jukebox_top 喇叭圆）
 }
 
 def median_opaque(px):

@@ -4414,6 +4414,39 @@ if (process.env.FUZZ === '1') {
     console.log('ASSERT r223：装饰方块（海晶灯光源/书架/干草捆/灵魂沙/花盆栽取） ✓');
   }
 
+  // r224 装饰方块：南瓜/南瓜灯/唱片机——方块定义、光源、tileOf、创造分类、放置读回
+  {
+    const pcur = mc.posRef();
+    const tx = Math.floor(pcur.x) + 2, tz = Math.floor(pcur.z) + 6;
+    let gy = 0;
+    for (let dx = 0; dx <= 2; dx++) gy = Math.max(gy, mc.surfaceHeightRef(tx + dx, tz));
+    gy += 1;
+    for (let dx = 0; dx <= 2; dx++) {
+      const sx = tx + dx;
+      for (let y = mc.surfaceHeightRef(sx, tz) + 1; y < gy; y++) mc.set(sx, y, tz, 3);   // 填平测试平台
+      mc.set(sx, gy, tz, 3);
+    }
+    const ty = gy;
+    // 方块定义（侧/顶 tile 对齐原版贴图下标）
+    if (mc.BLOCKS[83].tile !== 192 || mc.BLOCKS[83].top !== 193) throw new Error('r224：BLOCKS[83] 南瓜 tile/top 不对');
+    if (mc.BLOCKS[84].tile !== 194 || mc.BLOCKS[84].top !== 193) throw new Error('r224：BLOCKS[84] 南瓜灯 tile/top 不对');
+    if (mc.BLOCKS[85].tile !== 195 || mc.BLOCKS[85].top !== 196) throw new Error('r224：BLOCKS[85] 唱片机 tile/top 不对');
+    // 南瓜灯光源 15 级；普通南瓜非光源
+    if (mc.lightSrcRef(84) !== 15) throw new Error('r224：南瓜灯光源应 15：' + mc.lightSrcRef(84));
+    if (mc.lightSrcRef(83) !== 0) throw new Error('r224：普通南瓜不应是光源：' + mc.lightSrcRef(83));
+    // 创造模式「装饰杂项」分类
+    for (const id of [83, 84, 85]) if (mc.creativeCategoryOf(id) !== 'deco') throw new Error('r224：id ' + id + ' 应归装饰杂项分类');
+    // tileOf：唱片机顶=196 侧=195；南瓜顶=193 侧=192（原版顶/侧不同贴图）
+    if (mc.tileOfRef(85, 'top') !== 196 || mc.tileOfRef(85, 'side') !== 195) throw new Error('r224：唱片机顶/侧 tile 不对');
+    if (mc.tileOfRef(83, 'top') !== 193 || mc.tileOfRef(83, 'side') !== 192) throw new Error('r224：南瓜顶/侧 tile 不对');
+    // 放置三块满格方块并读回
+    mc.set(tx, ty, tz, 83, 0); mc.set(tx + 1, ty, tz, 84, 0); mc.set(tx + 2, ty, tz, 85, 0);
+    if (mc.get(tx, ty, tz) !== 83 || mc.get(tx + 1, ty, tz) !== 84 || mc.get(tx + 2, ty, tz) !== 85) throw new Error('r224：新方块放置/读回失败');
+    // 清理平台与方块
+    for (let dx = 0; dx <= 2; dx++) mc.set(tx + dx, gy, tz, 0);
+    console.log('ASSERT r224：装饰方块（南瓜/南瓜灯光源/唱片机） ✓');
+  }
+
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {
   const bench = (label, n, setup, capMs) => {
