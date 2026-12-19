@@ -3482,12 +3482,13 @@ async function run() {
     if (bBad > 0) throw new Error(`B: 海带/冰生成机制违例 ${bBad} 处（候选：冰列 ${bCandIce} / 海带列 ${bCandKelp}；出生区冰 ${bIce} / 海带 ${bKelp}）`);
     console.log('B-scan: ice=' + bIce + ' kelp=' + bKelp + ' candIce=' + bCandIce + ' candKelp=' + bCandKelp);
     // 设置持久化：写 localStorage 往返
-    mc.settingsRef().sens = 1.5; mc.settingsRef().vol = 0.3; mc.saveSettings();
+    mc.settingsRef().sens = 1.5; mc.settingsRef().vol = 0.3; mc.settingsRef().musicVol = 0.25; mc.saveSettings();
     const bRaw = JSON.parse(globalThis.localStorage.getItem('minicraft.settings'));
-    if (bRaw.sens !== 1.5 || bRaw.vol !== 0.3) throw new Error('B: 设置未持久化：' + JSON.stringify(bRaw));
+    if (bRaw.sens !== 1.5 || bRaw.vol !== 0.3 || bRaw.musicVol !== 0.25) throw new Error('B: 设置未持久化：' + JSON.stringify(bRaw));
     mc.loadSettings();
     if (mc.settingsRef().sens !== 1.5) throw new Error('B: loadSettings 未读回 sens');
-    mc.settingsRef().sens = 1; mc.settingsRef().vol = 0.7; mc.saveSettings();
+    if (mc.settingsRef().musicVol !== 0.25) throw new Error('B: loadSettings 未读回 musicVol');
+    mc.settingsRef().sens = 1; mc.settingsRef().vol = 0.7; mc.settingsRef().musicVol = 0.5; mc.saveSettings();   // r231：往返后恢复默认（后面 r231 块断言默认 0.5）
     // 闪电：手动触发 → 统计标记 + 白闪计时，泵帧后淡出
     mc.triggerLightning();
     if (!mc.lightningSeenRef()) throw new Error('B: 闪电未计入统计');
@@ -3555,6 +3556,69 @@ async function run() {
     if (!occ.has(29)) throw new Error('r230：栅栏(29)应在遮挡豁免名单');
     if (nShape < 10) throw new Error('r230：形状方块数量异常（' + nShape + '）');
     console.log('ASSERT r230：遮挡豁免名单自动覆盖全部 ' + nShape + ' 个形状方块（栅栏/梯子/花盆/半砖/楼梯/床/仙人掌等，邻面不再被误剔透视） ✓');
+  }
+
+  // ---- r231 BGM 音乐系统：独立加载 music.js（Audio 桩驱动 tick），验证情境选池/切换即停/常规池不打断/缺文件跳过/空池静默/音量 ----
+  {
+    if (mc.settingsRef().musicVol !== 0.5) throw new Error('r231：musicVol 默认应为 0.5（设置往返恢复后）');
+    const musicSrc = fs.readFileSync(new URL('../music.js', import.meta.url), 'utf8');
+    const made = [];   // 桩创建的全部 Audio 实例（用于触发 ended/error 事件与音量核对）
+    class AudioStub {
+      constructor() { this.src = ''; this.volume = 1; this.handlers = {}; made.push(this); }
+      addEventListener(t, h) { this.handlers[t] = h; }
+      play() { return Promise.resolve(); }
+      pause() {} removeAttribute() {} load() {}
+    }
+    const prevAudio = globalThis.Audio, prevMusic = globalThis.MiniMusic;
+    globalThis.Audio = AudioStub;
+    try {
+      new Function('window', 'document', musicSrc)(globalThis, document);
+      const mm = globalThis.MiniMusic;
+      if (!mm || !mm.hasAudio) throw new Error('r231：music.js 未暴露 MiniMusic（或 hasAudio 为 false）');
+      const pumpTo = (ctx, maxIter) => { for (let i = 0; i < maxIter && !mm.state().playing; i++) mm.tick(0.5, ctx); return mm.state(); };
+      // 1) 菜单场景：首曲 2~8 秒后来自 menu 池
+      mm.tick(0.016, { inWorld: false });
+      if (mm.state().scene !== 'menu' || mm.state().playing) throw new Error('r231：菜单初始状态异常：' + JSON.stringify(mm.state()));
+      let st = pumpTo({ inWorld: false }, 40);
+      if (!st.playing || st.pool !== 'menu' || st.src.indexOf('bgm/menu/') !== 0) throw new Error('r231：菜单首曲异常：' + JSON.stringify(st));
+      // 2) 进世界：菜单音乐立即停，首曲 8~20 秒后来自主世界池
+      mm.tick(0.016, { inWorld: true });
+      if (mm.state().playing) throw new Error('r231：菜单→世界切换应立即停曲');
+      st = pumpTo({ inWorld: true }, 80);
+      if (!st.playing || st.pool !== 'overworld' || st.src.indexOf('bgm/overworld/') !== 0) throw new Error('r231：世界首曲应来自 overworld 池：' + JSON.stringify(st));
+      // 3) 播放中切创造：不打断（原版常规池互不打断）；曲终后下一首来自 creative 池（间隔 600~1200 秒）
+      mm.tick(0.016, { inWorld: true, creative: true });
+      if (!mm.state().playing || mm.state().pool !== 'overworld') throw new Error('r231：播放中切创造不应打断当前曲');
+      const el = made[made.length - 1];
+      if (!el.handlers.ended) throw new Error('r231：播放中元素未挂 ended 事件');
+      el.handlers.ended();
+      if (mm.state().playing) throw new Error('r231：曲终后应处于停曲状态');
+      st = pumpTo({ inWorld: true, creative: true }, 2600);   // 0.5s × 2600 = 1300s ≥ 1200s 上限
+      if (!st.playing || st.pool !== 'creative' || st.src.indexOf('bgm/creative/') !== 0) throw new Error('r231：曲终后下一首应来自 creative 池：' + JSON.stringify(st));
+      // 4) 缺文件降级：error 事件 → 本会话跳过该曲、20 秒后换池内另一首；音量即时作用到播放中元素
+      const el2 = made[made.length - 1];
+      const deadSrc = el2.src;
+      el2.handlers.error();
+      if (mm.state().playing || mm.state().deadTracks !== 1) throw new Error('r231：加载失败应标记 dead 并停曲：' + JSON.stringify(mm.state()));
+      st = pumpTo({ inWorld: true, creative: true }, 80);
+      if (!st.playing || st.pool !== 'creative' || st.src === deadSrc) throw new Error('r231：失败后应换池内其它曲目：' + JSON.stringify(st));
+      mm.setVolume(0.42);
+      if (made[made.length - 1].volume !== 0.42) throw new Error('r231：setVolume 未即时作用到播放中元素');
+      // 5) 空池静默降级：水下预留池无文件——当前曲终了再入水，无声不抛错（原版：诡异森林无音乐）
+      made[made.length - 1].handlers.ended();
+      mm.tick(0.016, { inWorld: true, headInWater: true });
+      st = pumpTo({ inWorld: true, headInWater: true }, 200);
+      if (st.playing) throw new Error('r231：水下空池应静默：' + JSON.stringify(st));
+      // 6) 音量：状态更新 + 0~1 钳制
+      mm.setVolume(0.3); if (mm.state().volume !== 0.3) throw new Error('r231：setVolume 未生效');
+      mm.setVolume(5); if (mm.state().volume !== 1) throw new Error('r231：setVolume 未钳制上限');
+      mm.setVolume(-1); if (mm.state().volume !== 0) throw new Error('r231：setVolume 未钳制下限');
+      mm.setVolume(0.5);
+      console.log('ASSERT r231：BGM 情境选池（菜单/主世界/创造）· 场景切换即停 · 常规池不打断 · 缺文件跳过 · 空池静默 · 音量即时+钳制 ✓');
+    } finally {
+      globalThis.Audio = prevAudio;
+      if (prevMusic) globalThis.MiniMusic = prevMusic; else delete globalThis.MiniMusic;
+    }
   }
 
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----

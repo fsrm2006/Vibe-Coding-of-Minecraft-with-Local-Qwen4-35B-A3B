@@ -588,3 +588,10 @@ r230（栅栏透空洞修复 + 系统性保险）
 - 修复：OCCLUDERS 改为按 shape 自动收集——`for (let _i = 1; _i < BLOCKS.length; _i++) if (BLOCKS[_i] && BLOCKS[_i].shape) OCCLUDERS.add(_i);` 全部 21 个形状方块豁免、新形状方块自动纳入（系统性防复发）；剔除语义变为「仅当邻居是无 shape 的满格不透明方块才剔面」。
 - 保险断言：smoke.mjs r156 块后加 r230 块——遍历 BLOCKS 验证所有 shape id ∈ occludersRef()、栅栏(29)在列、形状方块数 ≥10；日后若改回硬编码子集漏掉新形状方块会直接报错。
 - 回归：smoke PASS（fps 62，「遮挡豁免名单自动覆盖全部 21 个形状方块」✓）+ probe ALL EDGE OK + probe-ui OK；构建号 r230。
+
+r231（BGM 音乐系统：原版式情境选曲 + 音量可调 + 缺文件健壮降级）
+- 用户提供 16 首 C418 曲目（桌面 bgm），要求「音乐放到工作目录、音量可调、音乐文件不够时健壮处理」。复制入 minecraft/bgm/ 按池命名：menu/beginning · creative/aria_math+subwoofer_lullaby · credits/alpha · overworld/ 其余 12 首（chris/clark/danny/door/dry_hands/haggstrom/living_mice/mice_on_venus/minecraft/sweden/wet_hands/equinoxe）。
+- 新增 music.js（独立自包含引擎，index.html 先于 game.js 加载）：MANIFEST 按池（menu/overworld/creative/credits + boss/end/nether/underwater 预留空池）；原版式间隔口径——菜单首曲 2~8s / 入世界首曲 8~20s / 菜单曲间 30~90s / 世界曲间 600~1200s（原版 10~20 分钟）；菜单↔世界切换立即停曲、世界内常规池互不打断（下一首按当时情境选池）；池内避免连重复同一首。
+- 健壮性：曲目文件缺失/解码失败 → 本会话标记 dead 跳过 + 告警一次，20s 后重试池内其它曲；整池为空 → 静默（原版「诡异森林无音乐」同款降级），60s 定期重试；浏览器自动播放被拦（NotAllowedError）→ 等首次用户交互（pointerdown/keydown）自动重试；无 Audio 的无头环境整体 no-op。
+- game.js 接线：settings.musicVol（默认 0.5，localStorage 独立持久化，与音效主音量 masterGain 分开）；主循环每帧 MiniMusic.tick，ctx={inWorld: started||everInWorld, creative, headInWater: headUnderwater()}——暂停菜单里 BGM 继续放世界情境音乐（everInWorld 标记，原版 1.21.6+ 暂停音乐不停）；设置面板新增「音乐音量」滑条 + 百分比显示。
+- 断言：smoke 设置往返块扩展 musicVol 读回；新增 r231 块独立加载 music.js 用 Audio 桩驱动 tick——情境选池（菜单/主世界/创造）、场景切换即停、常规池不打断、缺文件跳过换曲、空池静默、setVolume 即时+钳制六组全过；回归 smoke PASS（exit 0，fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r231。

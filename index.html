@@ -328,14 +328,14 @@
   </div>
   <div id="timeRow"><span id="timeLabel">时间 03:00</span><input id="timeSlider" type="range" min="0" max="23999" step="50" value="3000"></div>
   <div id="saveStatus"></div>
-<div id="buildStamp">构建 r230 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
+<div id="buildStamp">构建 r231 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
   <div class="keys">
     <b>移动</b> WASD（双击 W 疾跑，飞行中也可疾跑 · 按住 Ctrl 潜行：慢走且不会从方块边缘掉落 · 梯上按住 Space 攀爬 / Ctrl 下爬） · <b>跳跃</b> Space（水中按住上浮，可按空格跨步上岸） · <b>飞行</b> 双击 Space 切换（仅创造模式）<br>
     <b>破坏</b> 鼠标左键（对生物 = 攻击） · <b>放置</b> 鼠标右键（门 = 开/关；手持食物 = 吃；梯子 = 贴墙侧放；钓竿 = 抛竿/收竿；桶 = 舀水/岩浆或放置水源） · <b>快捷栏</b> 1–9 / 滚轮 / 点击槽位<br>
     <b>背包</b> E（左键整组拿放、右键拿一半/放一个、拖拽均分、Shift 快捷栏↔主背包、点窗口外丢弃；创造模式顶部面板点一下获取一组） · <b>丢弃</b> Q 丢 1 个 / Ctrl+Q 整组 · <b>昼夜</b> T · <b>暂停</b> Esc<br>
     <b>合成</b> 2×2：原木×4→木板×4 · 木板×3→门 · 木板×2→半砖×6 · 木板×4→楼梯×4 · 木板×3+原木→栅栏×3 · 石头×4→石砖 · 煤矿石+木板→火把×4 · 铁锭×2 斜对→剪刀 · 铁锭+燧石→打火石 · 8 金锭围苹果→金苹果 · 雪块→雪层×4<br>
     <b>光照</b> 火把/荧石会照亮周围方块（随距离衰减） · <b>音效</b> 破坏/放置/脚步/UI 均有声音<br>
-    <b>调试</b> F3 显示坐标/群系/朝向等信息 · <b>截图</b> F2（保存 PNG） · <b>全屏</b> F11 · <b>缩放视野</b> 按住 C · <b>音量/灵敏度/视野/渲染距离</b> 暂停菜单 → 设置<br>
+    <b>调试</b> F3 显示坐标/群系/朝向等信息 · <b>截图</b> F2（保存 PNG） · <b>全屏</b> F11 · <b>缩放视野</b> 按住 C · <b>音乐音量/音量/灵敏度/视野/渲染距离</b> 暂停菜单 → 设置<br>
     <b>成就</b> L 打开成就面板（达成时顶部弹提示） · <b>统计</b> 暂停菜单 → 统计（行走距离/击杀/天数等）
   </div>
 </div>
@@ -359,6 +359,8 @@
     <div class="setRow"><label>鼠标灵敏度</label><input type="range" id="setSens" min="0.4" max="2.5" step="0.1"><span class="setVal" id="setSensVal"></span></div>
     <div class="setRow"><label>视野 FOV</label><input type="range" id="setFov" min="60" max="100" step="1"><span class="setVal" id="setFovVal"></span></div>
     <div class="setRow"><label>音量</label><input type="range" id="setVol" min="0" max="1" step="0.05"><span class="setVal" id="setVolVal"></span></div>
+    <div class="setRow"><label>音乐音量</label><input type="range" id="setMusicVol" min="0" max="1" step="0.05"><span class="setVal" id="setMusicVolVal"></span></div>
+    <div class="setHint">BGM 背景音乐（原版式情境选曲：菜单/主世界/创造/水下）· 音乐文件在 bgm/ 目录，缺失时静默不报错</div>
     <div class="setSec">性能</div>
     <div class="setRow"><label>渲染距离</label><input type="range" id="setDist" min="3" max="7" step="1"><span class="setVal" id="setDistVal"></span></div>
     <div class="setHint">能看到多远的区块；越远越吃 CPU/显卡，卡顿时先调低</div>
@@ -399,6 +401,7 @@
 <script>if (!window.THREE) document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"><\/scr' + 'ipt>');</script>
 <script src="textures.js"></script>
 <script src="terrainWorker.js"></script>
+<script src="music.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

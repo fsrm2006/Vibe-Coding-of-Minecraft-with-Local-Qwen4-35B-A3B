@@ -1802,7 +1802,7 @@ function processPendingLight(msBudget) {
 
 // ---------- 音效（WebAudio 合成，无外部文件） ----------
 // ---------- 设置（localStorage 持久化；灵敏度和视场角 / 音量 / 渲染距离 / 震动 / 失焦自动暂停） ----------
-const settings = { sens: 1, fov: 70, vol: 0.7, dist: 4, shake: true, autopause: true, res: 1, clouds: true, particles: true, genBudget: 2 };
+const settings = { sens: 1, fov: 70, vol: 0.7, musicVol: 0.5, dist: 4, shake: true, autopause: true, res: 1, clouds: true, particles: true, genBudget: 2 };   // r231：musicVol = BGM 音量（与音效主音量独立，设置面板可调）
 let autoResScale = 1;   // r180：自适应渲染分辨率（fps 低自动降、回升自动升，保障流畅）
 function loadSettings() {
   try {
@@ -1812,6 +1812,7 @@ function loadSettings() {
     if (typeof p.sens === 'number') settings.sens = clamp(p.sens, 0.4, 2.5);
     if (typeof p.fov === 'number') settings.fov = clamp(Math.round(p.fov), 60, 100);
     if (typeof p.vol === 'number') settings.vol = clamp(p.vol, 0, 1);
+    if (typeof p.musicVol === 'number') settings.musicVol = clamp(p.musicVol, 0, 1);   // r231：BGM 音量
     if (typeof p.dist === 'number') settings.dist = clamp(Math.round(p.dist), 3, 7);
     if (typeof p.shake === 'boolean') settings.shake = p.shake;
     if (typeof p.autopause === 'boolean') settings.autopause = p.autopause;
@@ -1825,6 +1826,7 @@ function saveSettings() {
   try { globalThis.localStorage.setItem('minicraft.settings', JSON.stringify(settings)); } catch (e) {}
 }
 loadSettings();
+if (typeof window !== 'undefined' && window.MiniMusic) window.MiniMusic.setVolume(settings.musicVol);   // r231：注入 BGM 音量（music.js 先于本文件加载；无头环境无 MiniMusic 时跳过）
 VIEW = settings.dist;
 let weather = 'clear';   // r170 天气状态：clear/rain/snow/storm（暂停菜单可手动切换）
 
@@ -2813,6 +2815,7 @@ let sneakEye = 0;   // 潜行视角下沉量（平滑过渡）
 const eyeY = () => pos.y + EYE - sneakEye;
 let inWater = false;   // 水中时允许借浮力跨步上岸（collideAxis assist）
 let yaw = 0, pitch = 0, started = false;
+let everInWorld = false;   // r231：本会话是否进过世界——暂停菜单里 BGM 继续放世界情境（原版 1.21.6+：暂停音乐不停）
 let lastSpacePress = -1e9, lastForwardPress = -1e9;
 let peakY = 0, lastDamage = 1e9;
 let wasWater = false;
@@ -6488,6 +6491,7 @@ document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === document.getElementById('game');
   const anyUI = invOpenFlag || wbOpenFlag || furnaceOpen || chestOpen || recipeOpenFlag;
   started = locked || anyUI;      // 打开背包/工作台/熔炉/箱子/配方时世界继续运行（原版），关闭后能重新锁回指针
+  if (started) everInWorld = true;   // r231：进过世界标记（BGM 情境判定用）
   overlay.style.display = locked || anyUI ? 'none' : 'flex';
   document.getElementById('ovTitle').textContent = locked ? '' : '已暂停 · MiniCraft';
   if (!locked) { Object.keys(keys).forEach(k => keys[k] = false); sprintTapped = false; sneak = false; }
@@ -7175,11 +7179,13 @@ let settingsOpenFlag = false, statsOpenFlag = false, settingsWired = false;
 function renderSettingsUI() {
   const g = id => document.getElementById(id);
   const setSens = g('setSens'), setFov = g('setFov'), setVol = g('setVol'), setDist = g('setDist');
+  const setMV = g('setMusicVol');   // r231：BGM 音量滑条
   const setShake = g('setShake'), setAuto = g('setAutopause');
   const setRes = g('setRes'), setClouds = g('setClouds'), setParticles = g('setParticles'), setGen = g('setGen');
   if (setSens) setSens.value = String(settings.sens);
   if (setFov) setFov.value = String(settings.fov);
   if (setVol) setVol.value = String(settings.vol);
+  if (setMV) setMV.value = String(settings.musicVol);   // r231
   if (setDist) setDist.value = String(settings.dist);
   if (setShake) setShake.checked = settings.shake;
   if (setAuto) setAuto.checked = settings.autopause;
@@ -7188,10 +7194,11 @@ function renderSettingsUI() {
   if (setParticles) setParticles.checked = settings.particles;
   if (setGen) setGen.value = String(settings.genBudget);
   const v1 = g('setSensVal'), v2 = g('setFovVal'), v3 = g('setVolVal'), v4 = g('setDistVal');
-  const v5 = g('setResVal'), v6 = g('setGenVal');
+  const v5 = g('setResVal'), v6 = g('setGenVal'), v7 = g('setMusicVolVal');   // r231：BGM 音量数值
   if (v1) v1.textContent = settings.sens.toFixed(1);
   if (v2) v2.textContent = settings.fov;
   if (v3) v3.textContent = Math.round(settings.vol * 100) + '%';
+  if (v7) v7.textContent = Math.round(settings.musicVol * 100) + '%';   // r231
   if (v4) v4.textContent = settings.dist + ' 区块';
   if (v5) v5.textContent = Math.round(settings.res * 100) + '%';
   if (v6) v6.textContent = settings.genBudget + ' 个';
@@ -7201,6 +7208,7 @@ function wireSettings() {
   bind('setSens', e => { settings.sens = clamp(Number(e.target.value) || 1, 0.4, 2.5); renderSettingsUI(); saveSettings(); });
   bind('setFov', e => { settings.fov = clamp(Math.round(Number(e.target.value) || 70), 60, 100); renderSettingsUI(); saveSettings(); });   // FOV 由主循环每帧平滑应用（:2214）
   bind('setVol', e => { settings.vol = clamp(Number(e.target.value), 0, 1); if (masterGain) masterGain.gain.value = settings.vol; renderSettingsUI(); saveSettings(); });
+  bind('setMusicVol', e => { settings.musicVol = clamp(Number(e.target.value), 0, 1); if (typeof window !== 'undefined' && window.MiniMusic) window.MiniMusic.setVolume(settings.musicVol); renderSettingsUI(); saveSettings(); });   // r231：BGM 音量（与音效主音量独立）
   bind('setDist', e => { settings.dist = clamp(Math.round(Number(e.target.value) || 5), 3, 7); VIEW = settings.dist; ensureChunks(pos.x, pos.z, true); renderSettingsUI(); saveSettings(); });
   bind('setRes', e => { settings.res = clamp(Number(e.target.value) || 1, 0.5, 1.5); applyPerfSettings(); renderSettingsUI(); saveSettings(); });
   bind('setClouds', e => { settings.clouds = !!e.target.checked; applyPerfSettings(); saveSettings(); });
@@ -7289,6 +7297,8 @@ function loop(now) {
   if (started) tickCrops(dt);      // r192：作物生长随世界 tick（暂停即停）
   if (rsDirty) { rsDirty = false; updateRedstone(); }   // r220：破坏/爆炸注销红石元件后帧末重算
   updateAchievements(dt);   // 成就每秒检查（暂停/界面打开时也继续，回到游戏即结算）
+  // r231：BGM——原版式情境选池（菜单/主世界/创造/水下预留位）；暂停菜单继续放（everInWorld）；music.js 缺失时 no-op
+  if (typeof window !== 'undefined' && window.MiniMusic) window.MiniMusic.tick(dt, { inWorld: started || everInWorld, creative: !!creative, headInWater: headUnderwater() });
   renderBars();                                   // 护甲条/生命条按缓存刷新：穿戴变化（含直接改数组）立即反映
   updateItems(dt);
   updateBlockParts(dt);   // 破坏粒子（重力 + 淡出）
