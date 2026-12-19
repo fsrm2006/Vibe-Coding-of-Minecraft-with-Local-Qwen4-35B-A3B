@@ -45,6 +45,7 @@ function vnoise3(x, y, z) {
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
 const TILE = 16, NTILE = 184;   // r188：170→176；r218：→177；r219：→178；r220：178=红石粉 179=拉杆座 180/181=拉杆杆（灭/亮）182/183=红石灯（灭/亮）
+const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
   const g = c.getContext('2d');
@@ -2375,6 +2376,7 @@ function loadChunkNow(cx, cz, freshList) {
       CHUNKS.set(key, genChunk(cx, cz));
     }
     fresh = true; freshList.push([cx, cz]);
+    if (fresh) villageStamp(cx, cz, CHUNKS.get(key));   // r221：村庄结构生成（确定性站点 + 模板盖章）
   }
   if (!chunkGroups.has(key)) {
     const g = new THREE.Group();
@@ -5444,6 +5446,52 @@ function showRecipe(r) {                           // 3×3 摆法图 + 材料名
   recipeInfoEl.innerHTML = '<b>' + itemName(r.out.id) + ' ×' + r.out.count + '</b><br>' +
     mats.map(m => itemName(m) + ' ×' + flat.filter(v => v === m).length).join('、') +
     '<br><span style="opacity:.6">' + where + '</span>';
+}
+// ---------- r221 村庄结构生成：4×4 区块为一站点，哈希概率 50% + 平整草地条件；9×7 木屋（原木角柱/木板墙/平屋顶/门洞/玻璃窗）+ 5×3 麦田 ----------
+function villageStamp(cx, cz, chunk) {
+  const vx = Math.floor(cx / 4), vz = Math.floor(cz / 4);
+  const sk = vx + ',' + vz;
+  let site = villageSites.get(sk);
+  if (site === undefined) {
+    const rnd = mulberry32(((WSEED ^ (vx * 73856093) ^ (vz * 19349663)) >>> 0));
+    site = rnd() < 0.5 ? { ox: vx * 64 + 20, oz: vz * 64 + 20, h0: 0 } : null;
+    if (site) {
+      const h0 = surfaceHeight(site.ox, site.oz);
+      if (h0 <= WATER_LEVEL + 1) site = null;
+      else site.h0 = h0;   // r221：去掉整平硬条件（自然微起伏必拒 → 村庄永不生成）；改为盖章时整平地表
+    }
+    villageSites.set(sk, site);
+  }
+  if (!site) return;
+  const h0 = site.h0;
+  const put = (x, y, z, id) => {
+    if (x < cx * CS || x >= cx * CS + CS || z < cz * CS || z >= cz * CS + CS || y < 0 || y >= H) return;
+    const i = cidx(x & 15, y, z & 15);
+    chunk.blocks[i] = id; chunk.meta[i] = 0;
+  };
+  // r221：整平村庄地表到 h0（削高填低 + 草皮），保证木屋/麦田落在平地上
+  for (let dx = 0; dx <= 16; dx++) for (let dz = 0; dz <= 6; dz++) {
+    const x = site.ox + dx, z = site.oz + dz;
+    const th = surfaceHeight(x, z);
+    if (th > h0) for (let y = h0 + 1; y <= th; y++) put(x, y, z, AIR);
+    else if (th < h0) for (let y = th + 1; y < h0; y++) put(x, y, z, 2);
+    put(x, h0, z, 1);
+  }
+  for (let dx = 0; dx <= 8; dx++) for (let dz = 0; dz <= 6; dz++) {
+    const x = site.ox + dx, z = site.oz + dz;
+    const per = dx === 0 || dx === 8 || dz === 0 || dz === 6;
+    for (let y = h0 + 1; y <= h0 + 3; y++) {
+      if (per) put(x, y, z, (dx === 0 || dx === 8) && (dz === 0 || dz === 6) ? 7 : 6);
+      else put(x, y, z, AIR);   // 内部清空（连带清掉穿模树冠）
+    }
+    put(x, h0 + 4, z, 6);   // 平屋顶
+  }
+  put(site.ox + 4, h0 + 1, site.oz, AIR); put(site.ox + 4, h0 + 2, site.oz, AIR);   // 门洞（前墙中）
+  put(site.ox + 2, h0 + 2, site.oz, 9); put(site.ox + 6, h0 + 2, site.oz, 9);   // 玻璃窗
+  for (let fx = 0; fx < 5; fx++) for (let fz = 0; fz < 3; fz++) {   // 麦田：泥土 + 成熟小麦
+    put(site.ox + 12 + fx, h0, site.oz + fz, 2);
+    put(site.ox + 12 + fx, h0 + 1, site.oz + fz, 48);
+  }
 }
 // ---------- r220 红石基础：拉杆（源 15）/ 红石粉（导线 15 级衰减）/ 红石灯（消费者）（原版 [Redstone Dust] wikitext：信号 0~15、每格减 1、最大 15 格） ----------
 const rsLevers = new Set(), rsLamps = new Set();

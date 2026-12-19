@@ -876,6 +876,7 @@ async function run() {
   mc.vel.set(0, 0, 0);
   pump(80);
   const hpAfterFall = mc.healthRef();
+  if (process.env.R221DBG === '1') console.log('DBG r221 fall', 'hp', hpAfterFall, 'pos', mc.pos.y.toFixed(2), 'ph', ph, 'px,pz', px, pz, 'below', mc.get(px, Math.floor(mc.pos.y) - 1, pz), 'site', JSON.stringify([...(mc.villageSitesRef ? mc.villageSitesRef() : [])].slice(0, 4)));
   if (!(hpAfterFall < 20 && hpAfterFall >= 10)) throw new Error(`坠落伤害异常：health=${hpAfterFall}（8 格坠落应扣 5）`);
   console.log(`ASSERT fall damage: 8 格坠落扣血至 ${hpAfterFall.toFixed(1)} ✓`);
 
@@ -4340,6 +4341,18 @@ if (process.env.FUZZ === '1') {
     if (mc.getMeta(lx + 4, gy, cz) & 1) throw new Error('r220：拉杆灭后灯应灭');
     for (let dx = 1; dx <= 4; dx++) mc.set(lx - 1 + dx, gy, cz, 0);   // 清理摆放格
     console.log('ASSERT r220：红石 15 级衰减 + 拉杆源 + 红石灯亮灭 ✓');
+  }
+  // r221 村庄结构生成：原点附近应存在木屋木板墙 + 麦田成熟小麦
+  {
+    let planks = 0, wheat = 0;
+    for (let x = -80; x <= 80; x += 2) for (let z = -80; z <= 80; z += 2) {
+      const sh = mc.surfaceHeightRef(x, z);
+      if (mc.get(x, sh + 3, z) === 6 || mc.get(x, sh + 4, z) === 6) planks++;
+      if (mc.get(x, sh + 1, z) === 48) wheat++;
+    }
+    if (planks < 20) throw new Error('r221：原点附近未发现村庄木屋（木板采样=' + planks + '）');
+    if (wheat < 5) throw new Error('r221：村庄麦田未生成（成熟小麦采样=' + wheat + '）');
+    console.log('ASSERT r221：村庄生成（木屋木板+' + planks + '/麦田小麦+' + wheat + '） ✓');
   }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
