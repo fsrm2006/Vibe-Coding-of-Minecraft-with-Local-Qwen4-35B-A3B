@@ -4369,6 +4369,50 @@ if (process.env.FUZZ === '1') {
     if (gpath < 5) throw new Error('r222：村庄草径小径未生成（草径采样=' + gpath + '）');
     console.log('ASSERT r221/r222：村庄生成（木屋木板+' + planks + '/麦田小麦+' + wheat + '/水井圆石+' + cobble + '/草径+' + gpath + '） ✓');
   }
+  // r223 装饰方块：海晶灯/书架/干草捆/灵魂沙/花盆——方块定义、光源、tileOf、创造分类、花盆栽取
+  {
+    const pcur = mc.posRef();
+    const tx = Math.floor(pcur.x) + 2, tz = Math.floor(pcur.z) + 2;
+    let gy = 0;
+    for (let dx = 0; dx <= 3; dx++) for (let dz = 0; dz <= 2; dz++) gy = Math.max(gy, mc.surfaceHeightRef(tx + dx, tz + dz));
+    gy += 1;
+    for (let dx = 0; dx <= 3; dx++) for (let dz = 0; dz <= 2; dz++) {
+      const sx = tx + dx, sz = tz + dz;
+      for (let y = mc.surfaceHeightRef(sx, sz) + 1; y < gy; y++) mc.set(sx, y, sz, 3);   // 填平测试平台
+      mc.set(sx, gy, sz, 3);
+    }
+    const ty = gy;
+    // 方块定义
+    if (mc.BLOCKS[78].tile !== 186) throw new Error('r223：BLOCKS[78] 海晶灯 tile 非 186');
+    if (mc.BLOCKS[79].tile !== 187 || mc.BLOCKS[79].top !== 6) throw new Error('r223：BLOCKS[79] 书架 tile/top 不对');
+    if (mc.BLOCKS[80].tile !== 188 || mc.BLOCKS[80].top !== 189) throw new Error('r223：BLOCKS[80] 干草捆 tile/top 不对');
+    if (mc.BLOCKS[81].tile !== 190) throw new Error('r223：BLOCKS[81] 灵魂沙 tile 非 190');
+    if (mc.BLOCKS[82].shape !== 'flowerpot') throw new Error('r223：BLOCKS[82] 花盆 shape 非 flowerpot');
+    // 海晶灯光源 15 级
+    if (mc.lightSrcRef(78) !== 15) throw new Error('r223：海晶灯光源应 15：' + mc.lightSrcRef(78));
+    // 创造模式「装饰杂项」分类
+    for (const id of [78, 79, 80, 81, 82]) if (mc.creativeCategoryOf(id) !== 'deco') throw new Error('r223：id ' + id + ' 应归装饰杂项分类');
+    // 干草捆 tileOf：顶=189 侧=188（原版干草捆顶/侧不同贴图）
+    if (mc.tileOfRef(80, 'top') !== 189) throw new Error('r223：干草捆顶面应 189');
+    if (mc.tileOfRef(80, 'side') !== 188) throw new Error('r223：干草捆侧面应 188');
+    // 放置四块满格方块并读回
+    mc.set(tx, ty, tz, 78, 0); mc.set(tx + 1, ty, tz, 79, 0); mc.set(tx + 2, ty, tz, 80, 0); mc.set(tx + 3, ty, tz, 81, 0);
+    if (mc.get(tx, ty, tz) !== 78 || mc.get(tx + 1, ty, tz) !== 79 || mc.get(tx + 2, ty, tz) !== 80 || mc.get(tx + 3, ty, tz) !== 81) throw new Error('r223：新方块放置/读回失败');
+    // 花盆：放置 → 手持小红花栽种 → 空手取回
+    mc.set(tx, ty, tz + 2, 82, 0);
+    const saveSlot = mc.slotRef(), saveH0 = mc.hotbarRef()[0];
+    mc.hotbarRef()[0] = { id: 39, count: 1 }; mc.selectSlot(0);   // 手持小红花
+    if (!mc.useFlowerPotRef(tx, ty, tz + 2)) throw new Error('r223：花盆栽种应返回 true');
+    if (mc.getMeta(tx, ty, tz + 2) !== 39) throw new Error('r223：花盆 meta 应为 39（小红花）：' + mc.getMeta(tx, ty, tz + 2));
+    if (mc.hotbarRef()[0] !== null) throw new Error('r223：栽种后花应被消耗');
+    mc.hotbarRef()[0] = null;   // 空手
+    if (!mc.useFlowerPotRef(tx, ty, tz + 2)) throw new Error('r223：空手取回应返回 true');
+    if (mc.getMeta(tx, ty, tz + 2) !== 0) throw new Error('r223：取回后花盆应为空');
+    mc.hotbarRef()[0] = saveH0; mc.selectSlot(saveSlot);   // 还原手持状态
+    // 清理平台与方块
+    for (let dx = 0; dx <= 3; dx++) for (let dz = 0; dz <= 2; dz++) mc.set(tx + dx, gy, tz + dz, 0);
+    console.log('ASSERT r223：装饰方块（海晶灯光源/书架/干草捆/灵魂沙/花盆栽取） ✓');
+  }
 
 // ---- PERF=1：压力基准（r203+ 性能对比用，不参与回归断言） ----
 if (process.env.PERF === '1') {

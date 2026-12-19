@@ -527,3 +527,22 @@ r220（红石基础：拉杆 / 红石粉 / 红石灯）
 - 红石网络：rsLevers/rsLamps 集合（放置登记/破坏与爆炸注销/读档 rescanRedstone ±48 格重建）；updateRedstone() BFS 衰减 + 灯判定 + power diff touch 重建导线网格；loop 帧末 rsDirty 重算；resetGame 清空。
 - 放置规则：红石粉/拉杆需地面支撑（原版贴附语义）；NTILE 178→184。
 - 断言：smoke r220 块（灭时导线断电/开时 15-14-13 衰减/邻线灯亮/灭后灯灭）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r220。
+
+r221（村庄结构生成）
+- 实现：4×4 区块哈希站点（每组 50% 概率落村庄）+ 地表整平到村庄地平面 h0；9×7 原木角木屋（原木角柱/木板墙/平屋顶/门洞/玻璃窗）+ 5×3 麦田成熟小麦。
+- 站点判定原为 ±0 硬条件（要求 17×7 绝对全平），自然地形微起伏必然全拒 → 村庄永不生成；改去掉硬条件 + 盖章时主动整平地表（削高填低铺草皮），村庄正常落地。
+- 断言：smoke r221 块（原点附近扫描木屋木板≥20/麦田小麦≥5）；回归全绿；构建号 r221。
+
+r222（村庄做完：水井/草径/路灯/围栏麦田）
+- 实现：3 栋原木角木屋（木板墙/平屋顶/门洞/玻璃窗）+ 中央水井（圆石围圈/中心水/四角栅栏柱/木板顶）+ 草径路网（grass_path id 77，tile 184 顶/185 侧/底泥土）+ 路灯（栅栏+火把）+ 围栏麦田；地表整平到地平面。
+- 自引 bug 修复：house/well/farm 局部坐标未转世界坐标致结构不生成。
+- 考据：原版材质包核实 grass_path_top/side.png 存在（包名 1.12.2 实含 1.17+ 贴图，为完整包）。
+- 断言：smoke r222 块（草径采样≥5）；回归 smoke PASS + probe ALL EDGE OK + probe-ui OK；构建号 r222。
+
+r223（装饰与杂项·第一批：海晶灯 / 书架 / 干草捆 / 灵魂沙 / 花盆）
+- 考据（原版材质包）：sea_lantern/bookshelf/hay_block_side/hay_block_top/soul_sand/flower_pot 贴图均在包内；花盆 vanilla flower_pot 为透明 sprite（物品图标用），不适合 box 渲染 → 保留程序化陶土贴图。
+- 实现：海晶灯 id 78（tile 186，光源方块 15 级 LIGHT_SRC）；书架 id 79（tile 187 侧书脊、顶/底=木板 6 原版样式）；干草捆 id 80（tile 188 侧秸秆、顶/底 189 秸秆+捆带）；灵魂沙 id 81（tile 190 表情纹理）；花盆 id 82（tile 191，shape flowerpot，meta=所栽花 block id 38/39/40）。
+- 贴图：pack_gen.py MAP 加 186-190（原版 sea_lantern/bookshelf/hay_block_side/hay_block_top/soul_sand），重生成 textures.js（112 tiles）；花盆 191 程序化陶土兜底。
+- 集成：NTILE 186→192；LIGHT_SRC +78:15；HARD（78/79/82=1.5、80/81=0.5）/TOOL_FOR（78 pick/79 axe/81 shovel）/SFX_GROUP（78 glass/79 wood/80 grass/81 sand/82 stone）/CREATIVE_DECO（78-82 装饰杂项分类）；boxesOf flowerpot 底部中心小碰撞盒；buildChunk flowerpot 渲染（陶土盆 box + meta 花时盆顶交叉面片）；tryPlace 花盆需地面支撑；useFlowerPot 右键栽种（手持花耗 1）/空手取回（掉花归零 meta）。
+- 决策：铁栏杆渲染尴尬（iron_bars 连续栅格贴图压扁）、地毯 16 色 UX 复杂、物品展示框/画/时钟/唱片机需特殊渲染或交互 → 推迟到后续装饰扩展批次。
+- 断言：smoke r223 块（5 方块定义/海晶灯光源 15/创造装饰分类/干草捆 tileOf 顶侧/放置读回/花盆栽种与取回 meta 往返）；回归 smoke PASS（fps 62）+ probe ALL EDGE OK + probe-ui OK；构建号 r223。

@@ -124,6 +124,11 @@ MAP = {
 
     184: ('blocks/grass_path_top.png', None, None),    # r222 草径顶（村庄小径）
     185: ('blocks/grass_path_side.png', None, None),   # r222 草径侧（原版干草檐+泥土，仅全局提亮，与草地一致）
+    186: ('blocks/sea_lantern.png', None, None),       # r223 海晶灯（原版 sea_lantern，光源方块装饰贴图）
+    187: ('blocks/bookshelf.png', None, None),         # r223 书架侧面（原版 bookshelf 书脊）
+    188: ('blocks/hay_block_side.png', None, None),    # r223 干草捆侧面（原版 hay_block_side 秸秆）
+    189: ('blocks/hay_block_top.png', None, None),     # r223 干草捆顶/底（原版 hay_block_top 秸秆+捆带）
+    190: ('blocks/soul_sand.png', None, None),         # r223 灵魂沙（原版 soul_sand 表情纹理）
 }
 
 def median_opaque(px):

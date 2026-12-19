@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 186;   // r188：170→176；r218：→177；r219：→178；r220：178=红石粉 179=拉杆座 180/181=拉杆杆（灭/亮）182/183=红石灯（灭/亮）；r222：→186（184=草径顶 185=草径侧）
+const TILE = 16, NTILE = 192;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）
 const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 function makeTile(kind) {
   const c = document.createElement('canvas'); c.width = c.height = TILE;
@@ -886,6 +886,42 @@ function makeTile(kind) {
         for (let y = 0; y < d; y++) px(x, y, ['#74b551', '#69a44a', '#7ec05e'][Math.floor(rnd() * 3)]);
       }
       break;
+    case 186: // 海晶灯（r223）：亮青白晶体网格（原版 sea_lantern 风格）
+      noiseFill('#a8d8d8', ['#b8e4e4', '#98c8c8', '#c8f0f0']);
+      for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) {
+        if ((x + y) % 4 === 0) px(x, y, '#e0f8f8');
+        if (x % 5 === 0 || y % 5 === 0) px(x, y, '#88c0c0');
+      }
+      break;
+    case 187: // 书架（r223）：上下木板 + 中部彩色书脊（原版 bookshelf 风格）
+      noiseFill('#b08850', ['#a07840', '#b89058']);
+      for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) {
+        if (y < 3 || y > 12) px(x, y, ['#b08850', '#a07840'][Math.floor(rnd() * 2)]);
+        else px(x, y, ['#704020', '#884828', '#605030', '#786038'][Math.floor(rnd() * 4)]);
+      }
+      for (let y = 3; y <= 12; y++) { px(0, y, '#906838'); px(15, y, '#906838'); }
+      break;
+    case 188: // 干草捆侧（r223）：黄色秸秆（原版 hay_block_side 风格）
+      noiseFill('#b8a038', ['#c8b040', '#a89030', '#d0b848']);
+      for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) if (rnd() < 0.3) px(x, y, ['#a08828', '#c8b040'][Math.floor(rnd() * 2)]);
+      break;
+    case 189: // 干草捆顶（r223）：秸秆 + 两道捆带（原版 hay_block_top 风格）
+      noiseFill('#b8a038', ['#c8b040', '#a89030']);
+      for (let x = 0; x < 16; x++) for (let y = 0; y < 16; y++) if (rnd() < 0.3) px(x, y, '#a08828');
+      for (let x = 0; x < 16; x++) { px(x, 4, '#887020'); px(x, 11, '#887020'); }
+      break;
+    case 190: // 灵魂沙（r223）：棕色 + 深色表情（原版 soul_sand 风格）
+      noiseFill('#4a3a30', ['#42342c', '#52423a']);
+      for (let i = 0; i < 12; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#38291f');
+      for (let x = 4; x <= 6; x++) px(x, 6, '#2e2018');
+      for (let x = 9; x <= 11; x++) px(x, 6, '#2e2018');
+      for (let x = 5; x <= 10; x++) px(x, 10, '#2e2018');
+      break;
+    case 191: // 花盆（r223）：陶土花盆（原版 flower_pot 风格）
+      noiseFill('#8a5a48', ['#7e5040', '#966450']);
+      for (let y = 5; y < 16; y++) for (let x = 3; x < 13; x++) px(x, y, ['#8a5a48', '#7e5040'][Math.floor(rnd() * 2)]);
+      for (let x = 2; x < 14; x++) px(x, 4, '#966450');
+      break;
   }
   return c;
 }
@@ -980,6 +1016,11 @@ const BLOCKS = [
   { name: '拉杆', tile: 179, shape: 'plant', transparent: true },   // id 75（r220）：电源（meta bit0=开）；右键 toggle
   { name: '红石灯', tile: 182 },   // id 76（r220）：消费者（meta bit0=亮；亮=183 贴图+自发光乘数）
   { name: '草径', tile: 184, side: 185, bottom: 2 },   // id 77（r222）：村庄小径（原版 grass_path 贴图；顶=184 侧=185 底=泥土 2）
+  { name: '海晶灯', tile: 186 },   // id 78（r223）：光源方块 15 级（原版 [Sea Lantern]）；装饰照明
+  { name: '书架', tile: 187, top: 6, bottom: 6 },   // id 79（r223）：装饰/附魔台周边（原版 [Bookshelf]）；侧面书脊、顶/底=木板（原版样式）
+  { name: '干草捆', tile: 188, top: 189, bottom: 189 },   // id 80（r223）：农业装饰（原版 [Hay Bale]）；顶/底=干草顶 侧=干草侧
+  { name: '灵魂沙', tile: 190 },   // id 81（r223）：下界主题装饰（原版 [Soul Sand]）；表情纹理
+  { name: '花盆', tile: 191, shape: 'flowerpot' },   // id 82（r223）：装饰花盆（原版 [Flower Pot]）；meta=所栽花 block id（0 空）
 ];
 const WATER = 11;
 const tileOf = (def, dir) => (dir === 'top' ? (def.top ?? def.tile) : dir === 'bottom' ? (def.bottom ?? def.side ?? def.tile) : (def.side ?? def.tile));
@@ -1056,7 +1097,7 @@ const ITEMS = {
   272: { name: '钻石靴子', tile: 88, armor: { slot: 'boots', points: 3, mat: 110 } },
 };
 // 光源强度（原版式衰减）：荧石(id 17) 15、火把(id 25) 15；燃烧中的熔炉 13
-const LIGHT_SRC = { 17: 15, 25: 15, 49: 15, 50: 15 };   // r183：营火 14→15（所有光源方块满级，配合 paintMesh 的 Lr 增益整体更亮）
+const LIGHT_SRC = { 17: 15, 25: 15, 49: 15, 50: 15, 78: 15 };   // r183：营火 14→15；r223：海晶灯 15 级
 // 熔炉与箱子按坐标存储状态（存档一并保存）
 const furnaces = new Map();   // key "x,y,z" -> {in, fuel, out, burn, cook}
 const chests = new Map();     // key "x,y,z" -> Array(27)
@@ -1065,8 +1106,8 @@ const furnaceLit = (x, y, z) => { const f = furnaces.get(cellKey(x, y, z)); retu
 // 本格光源值（燃烧熔炉动态发光）
 const srcOf = (id, x, y, z) => id === 32 && furnaceLit(x, y, z) ? 15 : (LIGHT_SRC[id] || 0);   // r183：点燃熔炉 14→15
 // 挖掘硬度与所需工具（仅生存模式生效）；min 为所需工具档位（0=任意）
-const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6 };
-const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel' };
+const HARD = { 1: 0.6, 2: 0.5, 3: 1.5, 4: 1.5, 5: 0.5, 6: 2, 7: 2, 8: 0.2, 9: 0.3, 10: 2, 13: 1.5, 14: 0.6, 15: 0.2, 16: 10, 17: 1.5, 18: 1.5, 19: 3, 20: 3, 21: 2, 22: 0.2, 23: 2, 24: 0.2, 25: 0.3, 26: 2.5, 27: 1.5, 28: 1.5, 29: 1.5, 30: 0.5, 31: 2.5, 32: 3.5, 33: 2.5, 34: 3, 35: 3, 36: 3, 37: 0.25, 38: 0.05, 39: 0.05, 40: 0.05, 41: 0.4, 42: 0.05, 43: 0.2, 44: 0.5, 45: 0.5, 46: 0.05, 47: 0.05, 48: 0.05, 49: 2, 51: 0.05, 52: 0.05, 53: 0.6, 54: 0.6, 55: 0.6, 56: 0.6, 57: 0.6, 58: 0.6, 59: 0.6, 60: 0.6, 61: 0.6, 62: 0.6, 63: 0.6, 64: 0.6, 65: 0.6, 66: 0.6, 67: 0.6, 77: 0.6, 78: 1.5, 79: 1.5, 80: 0.5, 81: 0.5, 82: 1.5 };
+const TOOL_FOR = { 3: 'pick', 4: 'pick', 10: 'pick', 13: 'pick', 14: 'shovel', 16: 'pick', 17: 'pick', 18: 'pick', 19: 'pick', 20: 'pick', 32: 'pick', 34: 'pick', 35: 'pick', 36: 'pick', 6: 'axe', 7: 'axe', 21: 'axe', 23: 'axe', 26: 'axe', 27: 'axe', 28: 'axe', 29: 'axe', 31: 'axe', 33: 'axe', 1: 'shovel', 2: 'shovel', 5: 'shovel', 77: 'shovel', 78: 'pick', 79: 'axe', 81: 'shovel' };
 const MIN_TIER = { 3: 1, 4: 1, 13: 1, 16: 4, 19: 1, 20: 2, 32: 1, 34: 3, 35: 3, 36: 3 };   // 石头需木镐、铁矿需石镐、金/钻需铁镐、黑曜石需钻镐
 const TOOL_SPEED = [2, 4, 6, 8];
 // 工具耐久（原版式：木59/石131/铁250/钻791；剪刀 238；tier 0 或 dur 字段缺失=无限耐久）
@@ -1128,6 +1169,7 @@ function boxesOf(id, m, x, y, z) {
       return [[x, y, z + 0.42, x + 1, y + 1, z + 0.58]];
     }
     case 'fence': return [[x + 0.375, y, z + 0.375, x + 0.625, y + 1, z + 0.625]];
+    case 'flowerpot': return [[x + 0.3125, y, z + 0.3125, x + 0.6875, y + 0.375, z + 0.6875]];   // r223：花盆——底部中心小碰撞盒（陶土盆），花无碰撞
     case 'bed': return [[x, y, z, x + 1, y + 0.56, z + 1]];   // 床垫低矮（0.56 高），可自动跨步走上去
     case 'plant': return [];                                  // 杂草/小花：无碰撞，纯粹装饰
     case 'cactus': return [[x + 0.0625, y, z + 0.0625, x + 0.9375, y + 1, z + 0.9375]];   // 仙人掌：接近满格的碰撞体积（原版尺寸），并且碰到会掉血
@@ -1779,6 +1821,7 @@ const SFX_GROUP = {
   12: 'stone', 31: 'wood', 32: 'stone', 33: 'wood', 35: 'stone', 37: 'wool', 45: 'dirt',   // r194：补齐功能方块的脚步/破坏音组
   38: 'grass', 39: 'grass', 40: 'grass', 41: 'grass', 46: 'grass', 47: 'grass', 48: 'grass', 49: 'wood', 68: 'wood',
   77: 'dirt',   // r222：草径脚步/破坏音同泥土
+  78: 'glass', 79: 'wood', 80: 'grass', 81: 'sand', 82: 'stone',   // r223：海晶灯玻璃/书架木/干草草/灵魂沙沙/花盆石音组
 };
 function playBreak(id) {
   const g = SFX_GROUP[id] || 'stone';
@@ -2096,6 +2139,13 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
       if (def.shape === 'cactus') {
         // 仙人掌：0.875 宽柱体（接近满格，原版尺寸），整格高一段；顶段（上方不是仙人掌）略亮，不依赖 meta（破坏半截后仍正确）
         pushSub(opaque, x + 0.0625, y, z + 0.0625, x + 0.9375, y + 1, z + 0.9375, 108, get(x, y + 1, z) === 41 ? 0.95 : 1.1, x, y, z);
+        continue;
+      }
+      if (def.shape === 'flowerpot') {
+        // r223：花盆——陶土盆（底部小 box，tile 191 程序化陶土）+ 所栽花（meta=花 block id，盆顶交叉面片）
+        pushSub(opaque, x + 0.3125, y, z + 0.3125, x + 0.6875, y + 0.375, z + 0.6875, 191, 1, x, y, z);
+        const fm = getMeta(x, y, z);
+        if (fm && BLOCKS[fm]) pushPlantQuad(plants, x, y + 0.375, z, BLOCKS[fm].tile, 0.5, 0.3);
         continue;
       }
       if (id === 26 && (getMeta(x, y, z) & 16)) {
@@ -4831,7 +4881,7 @@ function renderSlot(el, stack) {
 const CREATIVE_LIST = [...new Set([...PLACEABLE, 12, ...Object.keys(ITEMS).map(Number)])];   // 基岩(12) 创造可取（生存仍不可得）
 let creativeTab = 'all';                       // 创造物品栏标签页：all/build/tools/food/deco
 let creativeQuery = '';                        // 搜索关键词（按名称实时过滤）
-const CREATIVE_DECO = new Set([18, 25, 26, 27, 28, 29, 30, 31, 32, 33, 42]);   // 42 海带归「装饰杂项」
+const CREATIVE_DECO = new Set([18, 25, 26, 27, 28, 29, 30, 31, 32, 33, 42, 78, 79, 80, 81, 82]);   // 42 海带归「装饰杂项」；r223：海晶灯/书架/干草捆/灵魂沙/花盆
 function creativeCategory(id) {
   const it = ITEMS[id];
   if (it && it.tool) return 'tools';
@@ -5186,6 +5236,7 @@ function tryPlace() {
   if (tx < pos.x + PW && tx + 1 > pos.x - PW && ty < pos.y + PH && ty + 1 > pos.y && tz < pos.z + PW && tz + 1 > pos.z - PW) return; // 不能放进自己身体
   if (s.id === 25 && !isSolid(get(tx, ty - 1, tz)) && !isSolid(get(tx + 1, ty, tz)) && !isSolid(get(tx - 1, ty, tz)) && !isSolid(get(tx, ty, tz + 1)) && !isSolid(get(tx, ty, tz - 1))) return; // 火把需要支撑
   if ((s.id === 74 || s.id === 75) && ty > 0 && !isSolid(get(tx, ty - 1, tz))) return;   // r220：红石粉/拉杆需地面支撑（原版贴附语义）
+  if (s.id === 82 && ty > 0 && !isSolid(get(tx, ty - 1, tz))) return;   // r223：花盆需地面支撑（原版花盆放地上）
   let m = 0;
   if (s.id === 32 || s.id === 33 || s.id === 70 || s.id === 71) {         // 熔炉/箱子/变体炉：正面朝向玩家（原版摆放行为），meta bits0-2 = 0:+z 1:+x 2:-z 3:-x
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -5615,6 +5666,22 @@ function useComposter(x, y, z) {   // r219：右键堆肥桶——投放可堆�
   touch(x, y, z);
   refreshInvUI();   // 手持槽计数刷新（r219）
   return true;
+}
+const FLOWERPOT_PLANTS = new Set([38, 39, 40]);   // r223：花盆可栽植物（杂草/小红花/小黄花 block）
+function useFlowerPot(x, y, z) {   // r223：右键花盆——空手取回所栽花 / 手持花栽种（meta=花 block id）
+  const cur = getMeta(x, y, z);
+  const held = hotbar[slot];
+  if (cur) {
+    if (!held) { addItem(cur, 1); setMeta(x, y, z, 0); uiSound.place(); touch(x, y, z); return true; }   // 空手取回
+    return false;
+  }
+  if (held && FLOWERPOT_PLANTS.has(held.id)) {   // 手持花栽种
+    held.count -= 1; if (held.count <= 0) hotbar[slot] = null;
+    setMeta(x, y, z, held.id);
+    uiSound.place(); touch(x, y, z); refreshInvUI();
+    return true;
+  }
+  return false;
 }
 function toggleDoorAt(x, y, z) {
   if (get(x, y, z) !== 26) return false;
@@ -6251,6 +6318,7 @@ gameEl.addEventListener('mousedown', e => {
     const hit = ray();
     if (hit && hit.id === 26 && toggleDoorAt(hit.x, hit.y, hit.z)) return;
     if (hit && hit.id === 73 && useComposter(hit.x, hit.y, hit.z)) return;   // r219：右键堆肥桶
+    if (hit && hit.id === 82 && useFlowerPot(hit.x, hit.y, hit.z)) return;   // r223：右键花盆——栽种/取回花
     if (hit && hit.id === 75) { leverToggle(hit.x, hit.y, hit.z); return; }   // r220：右键拉杆 toggle
     if (hit && hit.id === 31) { openWorkbench(hit.x, hit.y, hit.z); return; }   // 右键打开工作台
     if (hit && (hit.id === 32 || hit.id === 70 || hit.id === 71)) { openFurnace(hit.x, hit.y, hit.z); return; }     // 右键打开熔炉/烟熏炉/高炉（r218）
@@ -7138,5 +7206,6 @@ window.__mc = {
   xpRef: () => ({ xp, level: xpLevel }), orbsRef: () => xpOrbs, spawnXPOrbRef: spawnXPOrb, posRef: () => pos,   // r216：经验测试钩子 + 玩家当前位置（smoke 用，px/pz 是开局快照）
   dropsRef: () => droppedItems,   // r217：掉落物实体钩子（鸡蛋验证）
   camRef: () => ({ p: [camera.position.x, camera.position.y, camera.position.z], r: [camera.rotation.x, camera.rotation.y, camera.rotation.order] }),   // r209 DBG：相机位姿（smoke 几何断言用）
+  useFlowerPotRef: useFlowerPot, lightSrcRef: (id) => LIGHT_SRC[id] || 0,   // r223：花盆/光源测试钩子
 };
 })();
