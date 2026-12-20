@@ -44,7 +44,7 @@ function vnoise3(x, y, z) {
 }
 
 // ---------- 程序化像素材质（方块 tile + 物品 tile + 装饰植物 tile 105~111 + 新内容 tile 112~118） ----------
-const TILE = 16, NTILE = 204;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）；r224：→197（192=南瓜侧 193=南瓜顶 194=南瓜脸 195=唱片机侧 196=唱片机顶）；r226：→203（197金 198铁 199钻 200煤 201海晶砖 202苔石）；r227：→204（203=刷怪笼）
+const TILE = 16, NTILE = 205;   // r188：170→176；r218：→177；r219：→178；r220：→184；r222：→186（184=草径顶 185=草径侧）；r223：→192（186=海晶灯 187=书架 188=干草侧 189=干草顶 190=灵魂沙 191=花盆）；r224：→197（192=南瓜侧 193=南瓜顶 194=南瓜脸 195=唱片机侧 196=唱片机顶）；r226：→203（197金 198铁 199钻 200煤 201海晶砖 202苔石）；r227：→204（203=刷怪笼）；r238：→205（204=糖）
 const villageSites = new Map();   // r221：村庄站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 const templeSites = new Map();    // r225：沙漠神殿站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
 const dungeonSites = new Map();   // r227：地牢站点缓存（须早于顶部 ensureChunks 初始化，防 TDZ）
@@ -542,7 +542,7 @@ function makeTile(kind) {
       g.fillStyle = '#f2f0e6'; g.fillRect(4, 9, 8, 3); g.fillRect(6, 7, 4, 2);
       g.fillStyle = '#d8d4c4'; g.fillRect(4, 11, 8, 1); g.fillRect(5, 6, 2, 1); g.fillRect(10, 8, 2, 1);
       break;
-    case 135: // 芦苇（r174）：实心绿色茎柱 + 纵向纹理 + 节，满格高、堆叠相连不浮空
+    case 135: // 甘蔗（r238 更名；r174 起程序化兜底，原版 reeds 贴图优先覆盖）：实心绿色茎柱 + 纵向纹理 + 节，满格高、堆叠相连不浮空
       g.clearRect(0, 0, 16, 16);
       g.fillStyle = '#3f8f4a'; g.fillRect(4, 0, 8, 16);
       g.fillStyle = '#57ab60'; g.fillRect(5, 0, 2, 16); g.fillRect(9, 0, 1, 16);
@@ -963,6 +963,10 @@ function makeTile(kind) {
       g.fillStyle = '#565660';
       for (const bx of [0, 4, 8, 12]) g.fillRect(bx, 0, 1, 16);
       break;
+    case 204: // 糖（r238）：白底 + 细砂糖颗粒（原版 items/sugar 风格兜底；PACK_TEX 204 覆盖）
+      noiseFill('#f2f2f2', ['#e8e8e8', '#ffffff', '#dcdcdc']);
+      for (let i = 0; i < 12; i++) px(Math.floor(rnd() * 16), Math.floor(rnd() * 16), '#d0d0d0');
+      break;
   }
   return c;
 }
@@ -973,13 +977,27 @@ const tex = new THREE.CanvasTexture(atlas);
 tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false;
 tex.encoding = THREE.sRGBEncoding;
 
-// ---------- 原版材质包叠加（textures.js 的 PACK_TEX，由 dev/pack_gen.py 从 原版材质包_1.12.2.zip 生成） ----------
+// ---------- 原版材质包叠加（textures.js 的 PACK_TEX / PACK_TEX_LEAF_FANCY，由 dev/pack_gen.py 从 原版材质包_1.12.2.zip 生成） ----------
 // 异步把原版 16×16 贴图覆盖到程序化图集的对应 tile；textures.js 缺失时（如无头测试只加载 game.js）自动保持程序化贴图。
+// r238：树叶双套贴图——PACK_TEX=实心叶（流畅模式，孔洞填深绿）；PACK_TEX_LEAF_FANCY=精致叶（原版镂空，孔洞保留）。applyLeafTex() 按 settings.leavesFancy 切换。
 const PACK = (typeof PACK_TEX !== 'undefined' && PACK_TEX) || null;
+const PACK_LEAF_FANCY = (typeof PACK_TEX_LEAF_FANCY !== 'undefined' && PACK_TEX_LEAF_FANCY) || null;
+const LEAF_TILE_IDS = [9, 24, 27];   // 树叶 tile：橡树/白桦/云杉（方块 id 8/22/24）；主 PACK 循环跳过这些，由 applyLeafTex() 统一处理
+function applyLeafTex() {
+  if (typeof Image === 'undefined' || (!PACK && !PACK_LEAF_FANCY)) return;
+  const fancy = !!(settings && settings.leavesFancy) && !!PACK_LEAF_FANCY;
+  for (const t of LEAF_TILE_IDS) {
+    const src = fancy ? (PACK_LEAF_FANCY[t] || (PACK && PACK[t])) : (PACK && PACK[t]);
+    if (!src) continue;
+    const img = new Image();
+    img.onload = () => { actx.clearRect(t * TILE, 0, TILE, TILE); actx.drawImage(img, t * TILE, 0); tex.needsUpdate = true; };
+    img.src = src;
+  }
+}
 if (PACK && typeof Image !== 'undefined') {
   for (const k of Object.keys(PACK)) {
     const i = +k;
-    if (!(i >= 0 && i < NTILE) || !PACK[k]) continue;
+    if (!(i >= 0 && i < NTILE) || !PACK[k] || LEAF_TILE_IDS.includes(i)) continue;   // r238：树叶 tile 交由 applyLeafTex（精致/流畅可切）
     const img = new Image();
     img.onload = () => { actx.clearRect(i * TILE, 0, TILE, TILE); actx.drawImage(img, i * TILE, 0); tex.needsUpdate = true; };
     img.src = PACK[k];
@@ -1040,7 +1058,7 @@ const BLOCKS = [
   { name: '小麦', tile: 132, transparent: true, shape: 'plant' },
   { name: '营火', tile: 133, top: 137, glow: true },                 // r232 已移除（用户要求）：不再生成、创造栏不可取；槽位/贴图保留仅为旧档渲染兼容
   { name: '岩浆', tile: 134, transparent: true, glow: true },        // 液体：接触掉血、光源 15（r169）
-  { name: '芦苇', tile: 135, transparent: true, shape: 'plant' },
+  { name: '甘蔗', tile: 135, transparent: true, shape: 'plant' },   // r238：按原版更名甘蔗（原版 reeds/sugarcane 同种植物；贴图本就是原版 reeds）
   { name: '蓝花', tile: 136, transparent: true, shape: 'plant' },
   { name: '橙色羊毛', tile: 137 }, { name: '品红羊毛', tile: 138 }, { name: '淡蓝羊毛', tile: 139 },
   { name: '黄色羊毛', tile: 140 }, { name: '黄绿羊毛', tile: 141 }, { name: '粉红羊毛', tile: 142 },
@@ -1111,6 +1129,8 @@ const ITEMS = {
   69: { name: 'TNT', tile: 171 },   // r207：TNT（方块 id 69 物品同号；打火石右键点燃）
   143: { name: '骨粉', tile: 172 },   // r207：骨粉（骨头合成；右键作物/草方块催熟/撒植被）
   144: { name: '鸡蛋', tile: 173, food: 2, sat: 0.3 },   // r217：鸡蛋（鸡产出；原版可投掷/1/8 孵小鸡，此处简化为可食用）
+  51: { name: '甘蔗', tile: 135 },   // r238：甘蔗物品（与方块 id 51 同号，循 TNT 69 先例；破坏甘蔗掉此物品/右键种植/3 根竖排→糖）
+  145: { name: '糖', tile: 204 },    // r238：糖（3 甘蔗竖排→1 糖，原版配方；材料物品，tile 204=原版 items/sugar.png）
   // 工具：kind 用途、tier 1木 2石 3铁 4钻（速度 2/4/6/8）；剑 damage 4/5/6/7
   200: { name: '木镐', tile: 61, tool: { kind: 'pick', tier: 1 } },
   201: { name: '石镐', tile: 62, tool: { kind: 'pick', tier: 2 } },
@@ -1185,14 +1205,18 @@ const SMELT_TIME = 10;                                          // 每件 10 秒
 const SMELT_FOOD_IN = new Set([101, 102, 103, 113]);            // r218：烟熏炉只收生食物
 const SMELT_ORE_IN = new Set([106, 107, 20, 21]);               // r218：高炉只收原料金属/矿石（原版亦收铁/金/链甲/铜工具护甲，本游戏未做金属装备回收）
 const SLAB_ID = BLOCKS.findIndex(b => b && b.shape === 'slab');   // r219：堆肥桶配方用半砖 id（按 shape 查找，防 id 表移位）
-const COMPOSTABLE = { 120: 0.3, 130: 0.65, 135: 0.5, 9: 0.3, 38: 0.65, 39: 0.65, 40: 0.65, 100: 0.65 };   // r219：可堆肥物→成功概率（原版子集：种子/小麦/芦苇/树叶/花/苹果；首层必成功）
+const COMPOSTABLE = { 120: 0.3, 130: 0.65, 135: 0.5, 51: 0.5, 9: 0.3, 38: 0.65, 39: 0.65, 40: 0.65, 100: 0.65 };   // r219：可堆肥物→成功概率（原版子集：种子/小麦/甘蔗/树叶/花/苹果；首层必成功；r238：甘蔗 51 入列）
 // 火把与花草装饰无碰撞体积，也不作为支撑（仙人掌有实体占格但碰撞体积为 0，见 boxesOf）
 const PLANTS = [38, 39, 40, 42, 46, 47, 48, 51, 52];
 const CACTUS = 41;                 // 仙人掌：有窄碰撞体积，且原版生存碰到会掉血
 const isSolid = id => id !== AIR && id !== WATER && id !== 50 && id !== 25 && !PLANTS.includes(id);
 const isOpaqueForAO = id => id !== AIR && !(BLOCKS[id] && BLOCKS[id].transparent);
-const LEAVES = new Set([8, 22, 24]);   // 橡树(8)/白桦(22)/云杉(24)树叶【方块 id；对应贴图 tile 9/24/27，二者不同勿混】。r237：faceCulled 不再豁免树叶——r236 起树叶已不透明（贴图孔洞填深绿），叶对叶内面剔除安全（树冠为封闭不透明壳，外观不变/不透视/不单薄）；此集保留作「树叶方块」标识（回归断言 leavesRef 用）
-const faceCulled = nb => isOpaqueForAO(nb) && !OCCLUDERS.has(nb);   // r237 剔面判定（抽成具名函数供建网格与回归断言共用）：满格不透明邻居剔面。r236 起树叶已不透明（贴图孔洞填深绿），叶对叶内面剔除安全——树冠成为封闭不透明壳（外观不变、不透视、不单薄），内面本就被深度遮挡→剔除省 2~4× 树叶三角形并加速建网格；叶对空气面保留=壳面密封
+const LEAVES = new Set([8, 22, 24]);   // 橡树(8)/白桦(22)/云杉(24)树叶【方块 id；对应贴图 tile 9/24/27，二者不同勿混】
+// r238 树叶双模式（仿原版 fancy/fast；研究依据 MC-85132 / Forge#10389 / LeafCulling TECHNICAL.md）：
+//   · 精致（leavesFancy=true，默认）：原版镂空贴图（孔洞保留）+ 叶对叶内面「不剔」→ 树冠多层叠加=浓密不单薄、孔洞透光=透明、内面遮挡=从上往下看不会透视到地（原版 Fancy 同语义）。代价：树叶三角形多（内面全渲染）。
+//   · 流畅（leavesFancy=false）：实心贴图（孔洞填深绿）+ 叶对叶内面「剔」→ 封闭不透明壳（性能省 2~4× 三角形）。
+// 旧 bug 根因（r235 前）：镂空贴图 + 剔叶面 = 最坏组合（孔洞对齐直接看穿到地）——本设计两种模式都避开它。
+const faceCulled = nb => isOpaqueForAO(nb) && !OCCLUDERS.has(nb) && !(LEAVES.has(nb) && settings.leavesFancy);   // r238：精致模式叶对叶不剔（渲染内面→浓密/不透视）；流畅模式叶对叶剔（封闭壳）。settings 在建网格时已定义
 // 不规则方块的 AABB 列表（单位格坐标 [x0,y0,z0,x1,y1,z1]）；门打开时无碰撞
 function boxesOf(id, m, x, y, z) {
   const def = BLOCKS[id];
@@ -1543,7 +1567,7 @@ function genChunk(cx, cz) {
   for (let lx = 0; lx < CS; lx++) for (let lz = 0; lz < CS; lz++) {
     const x = X0 + lx, z = Z0 + lz;
     const h = surfaceHeight(x, z);
-    if (h <= WATER_LEVEL - 1 || peek(x, h + 1, z) !== AIR) continue;   // r169：水面岸线也纳入（芦苇）
+    if (h <= WATER_LEVEL - 1 || peek(x, h + 1, z) !== AIR) continue;   // r169：水面岸线也纳入（甘蔗）
     const surface = peek(x, h, z);
     const r = cellRnd(x, z, 2);
     if (surface === 1) {
@@ -1558,7 +1582,7 @@ function genChunk(cx, cz) {
         if (peek(x, h + k, z) !== AIR) break;
         put(x, h + k, z, 41, k === ht ? 1 : 0);
       }
-    } else if (surface === 5 && h >= WATER_LEVEL - 1 && h <= WATER_LEVEL + 2 && r() < 0.06) {   // 芦苇（r169）：水边 1~3 格高
+    } else if (surface === 5 && h >= WATER_LEVEL - 1 && h <= WATER_LEVEL + 2 && r() < 0.06) {   // 甘蔗（r238 更名，r169 起为芦苇）：水边 1~3 格高
       const n = 1 + Math.floor(r() * 3);
       for (let k = 1; k <= n; k++) { if (peek(x, h + k, z) !== AIR) break; put(x, h + k, z, 51, 0); }
     } else if (surface === 15 && r() < 0.04) {   // 雪原蓝花（r169）
@@ -1804,7 +1828,7 @@ function processPendingLight(msBudget) {
 
 // ---------- 音效（WebAudio 合成，无外部文件） ----------
 // ---------- 设置（localStorage 持久化；灵敏度和视场角 / 音量 / 渲染距离 / 震动 / 失焦自动暂停） ----------
-const settings = { sens: 1, fov: 70, vol: 0.7, musicVol: 0.5, dist: 4, shake: true, autopause: true, res: 1, clouds: true, particles: true, genBudget: 2 };   // r231：musicVol = BGM 音量（与音效主音量独立，设置面板可调）
+const settings = { sens: 1, fov: 70, vol: 0.7, musicVol: 0.5, dist: 4, shake: true, autopause: true, res: 1, clouds: true, particles: true, genBudget: 2, leavesFancy: true };   // r231：musicVol = BGM 音量；r238：leavesFancy = 精致树叶（默认开=原版镂空浓密不透视；关=流畅实心剔叶面省性能）
 let autoResScale = 1;   // r180：自适应渲染分辨率（fps 低自动降、回升自动升，保障流畅）
 function loadSettings() {
   try {
@@ -1821,6 +1845,7 @@ function loadSettings() {
     if (typeof p.res === 'number') settings.res = clamp(p.res, 0.5, 1.5);          // r172 渲染分辨率缩放（集显掉帧时调低）
     if (typeof p.clouds === 'boolean') settings.clouds = p.clouds;
     if (typeof p.particles === 'boolean') settings.particles = p.particles;
+    if (typeof p.leavesFancy === 'boolean') settings.leavesFancy = p.leavesFancy;   // r238：精致树叶开关
     if (typeof p.genBudget === 'number') settings.genBudget = clamp(Math.round(p.genBudget), 1, 6);   // r172 每帧流式生成区块上限（调低更流畅、填充更慢）
   } catch (e) { /* 设置损坏时忽略，用默认值 */ }
 }
@@ -1828,6 +1853,7 @@ function saveSettings() {
   try { globalThis.localStorage.setItem('minicraft.settings', JSON.stringify(settings)); } catch (e) {}
 }
 loadSettings();
+applyLeafTex();   // r238：设置加载后按 leavesFancy 应用树叶贴图（精致=原版镂空/流畅=实心）；主 PACK 循环跳过叶 tile 交由此处统一处理
 if (typeof window !== 'undefined' && window.MiniMusic) window.MiniMusic.setVolume(settings.musicVol);   // r231：注入 BGM 音量（music.js 先于本文件加载；无头环境无 MiniMusic 时跳过）
 VIEW = settings.dist;
 let weather = 'clear';   // r170 天气状态：clear/rain/snow/storm（暂停菜单可手动切换）
@@ -2191,9 +2217,9 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
         continue;
       }
       if (def.shape === 'plant') {
-        // 芦苇/海带满格高（堆叠上下相连、不浮空不断裂）；其余花草接近一格高（原版尺寸）
+        // 甘蔗/海带满格高（堆叠上下相连、不浮空不断裂）；其余花草接近一格高（原版尺寸）
         const pH = (id === 51 || id === 42) ? 1.0 : (def.tile === 105 ? 0.9 : 0.62);
-        pushPlantQuad(plants, x, y, z, def.tile, pH, def.tile === 105 ? 0.55 : 0.36);
+        pushPlantQuad(plants, x, y, z, def.tile, pH, (def.tile === 105 || id === 51) ? 0.55 : 0.36);   // r238：甘蔗与草同宽 0.55（用户反馈原 0.36 偏小；高度 1.0 不变）
         if (id === 42) pushKelpWater(translucent, x, y, z);   // r174 海带格水浸满：按水体剔除内面，与周围水连续
         continue;
       }
@@ -2241,7 +2267,7 @@ function* buildChunkGen(cx, cz) {   // r181：生成器——每 lx 列 yield �
     const jitter = 0.985 + hash3(x, y, z) * 0.03;   // r185：逐块亮度抖动 ±8%→±1.5%——旧版相邻草块侧面与泥土侧面因抖动忽明忽暗，断崖上「草与下面泥土的光线衔接」看着像断层
     for (const f of FACES) {
       const nb = get(x + f.norm[0], y + f.norm[1], z + f.norm[2]);
-      if (faceCulled(nb)) continue;      // r237 剔面判定见 faceCulled()：满格不透明邻居剔面；树叶已不透明（r236），叶对叶内面被剔（树冠=封闭不透明壳，不透视/不单薄，内面本被深度遮挡），叶对空气面保留=壳面密封
+      if (faceCulled(nb)) continue;      // r238 剔面判定见 faceCulled()：满格不透明非叶邻居剔面；叶邻居随 leavesFancy 分支——精致(默认)叶对叶不剔（渲染内面→树冠浓密不单薄、孔洞透光、从上往下不透视到地），流畅叶对叶剔（封闭不透明壳省性能）；叶对空气面保留=树冠面密封
       if ((transparent && (nb === id || (id === WATER && nb === 42))) || (id === 10 && nb === 10)) continue;   // 水/冰同类不画内面；水朝向海带格也剔内面（海带格自己补水体积，避免双重混合暗缝）；玻璃-玻璃剔面
       let tile = tileOf(def, f.dir);
       if (id === 32 || id === 33 || id === 70 || id === 71) {   // 熔炉/箱子/烟熏炉/高炉：正面朝向随摆放（meta bits0-2），顶=专属顶贴图、其余=侧面（新加同类方块只需 def.front/top/tile）
@@ -2325,7 +2351,7 @@ scene.fog = new THREE.Fog(0xb8ddf0, 24, 80);
 const opaqueMat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, alphaTest: 0.1 });   // alphaTest 0.1（原版 cutout 阈值）：孔洞硬边裁掉、alpha 强制实心，不参与混合
 const translucentMat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false });
 // 杂草/小花：透明底贴图 + alphaTest（不写深度，避免半透明排序问题），双面可见
-const plantMat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide ?? 2, depthWrite: true });   // r177：写深度 → 芦苇等植物不再被其后的水覆盖成一层水
+const plantMat = new THREE.MeshBasicMaterial({ map: tex, vertexColors: true, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide ?? 2, depthWrite: true });   // r177：写深度 → 甘蔗等植物不再被其后的水覆盖成一层水
 
 // 挖掘进度裂纹（10 阶段叠加贴图，覆盖在被挖方块上）
 const crackTex = [];
@@ -4212,6 +4238,7 @@ const RECIPES = [
   { p: [[109, 109, 109], [109, 100, 109], [109, 109, 109]], out: { id: 124, count: 1 } },   // 金苹果：8 金锭围苹果（原版，需工作台）
   { p: [[15]], out: { id: 43, count: 4 } },                                    // 雪块 → 雪层×4
   { p: [[130, 130, 130]], out: { id: 131, count: 1 } },                        // 面包：3 小麦横排（r169，需工作台）
+  { p: [[51], [51], [51]], out: { id: 145, count: 1 } },                        // 糖：3 甘蔗竖排（r238，原版配方，需工作台）
   { p: [[null, null, 132], [null, 132, 104], [104, null, null]], out: { id: 234, count: 1 } },   // 钓鱼竿：3 线 + 2 木棍（原版对角，r169）
   { p: [[108, null, 108], [null, 108, null]], out: { id: 136, count: 1 } },    // 桶：3 铁锭 V 形（原版，r169）
 ];
@@ -5336,6 +5363,7 @@ function tryPlace() {
   if (s.id === 25 && !isSolid(get(tx, ty - 1, tz)) && !isSolid(get(tx + 1, ty, tz)) && !isSolid(get(tx - 1, ty, tz)) && !isSolid(get(tx, ty, tz + 1)) && !isSolid(get(tx, ty, tz - 1))) return; // 火把需要支撑
   if ((s.id === 74 || s.id === 75) && ty > 0 && !isSolid(get(tx, ty - 1, tz))) return;   // r220：红石粉/拉杆需地面支撑（原版贴附语义）
   if (s.id === 82 && ty > 0 && !isSolid(get(tx, ty - 1, tz))) return;   // r223：花盆需地面支撑（原版花盆放地上）
+  if (s.id === 51 && ty > 0 && ![1, 2, 5, 51].includes(get(tx, ty - 1, tz))) return;   // r238：甘蔗只能种在草/泥土/沙/甘蔗上（原版）
   let m = 0;
   if (s.id === 32 || s.id === 33 || s.id === 70 || s.id === 71) {         // 熔炉/箱子/变体炉：正面朝向玩家（原版摆放行为），meta bits0-2 = 0:+z 1:+x 2:-z 3:-x
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -7218,7 +7246,7 @@ function renderSettingsUI() {
   const setSens = g('setSens'), setFov = g('setFov'), setVol = g('setVol'), setDist = g('setDist');
   const setMV = g('setMusicVol');   // r231：BGM 音量滑条
   const setShake = g('setShake'), setAuto = g('setAutopause');
-  const setRes = g('setRes'), setClouds = g('setClouds'), setParticles = g('setParticles'), setGen = g('setGen');
+  const setRes = g('setRes'), setClouds = g('setClouds'), setParticles = g('setParticles'), setGen = g('setGen'), setLeavesFancy = g('setLeavesFancy');
   if (setSens) setSens.value = String(settings.sens);
   if (setFov) setFov.value = String(settings.fov);
   if (setVol) setVol.value = String(settings.vol);
@@ -7229,6 +7257,7 @@ function renderSettingsUI() {
   if (setRes) setRes.value = String(settings.res);
   if (setClouds) setClouds.checked = settings.clouds;
   if (setParticles) setParticles.checked = settings.particles;
+  if (setLeavesFancy) setLeavesFancy.checked = settings.leavesFancy;   // r238
   if (setGen) setGen.value = String(settings.genBudget);
   const v1 = g('setSensVal'), v2 = g('setFovVal'), v3 = g('setVolVal'), v4 = g('setDistVal');
   const v5 = g('setResVal'), v6 = g('setGenVal'), v7 = g('setMusicVolVal');   // r231：BGM 音量数值
@@ -7250,6 +7279,7 @@ function wireSettings() {
   bind('setRes', e => { settings.res = clamp(Number(e.target.value) || 1, 0.5, 1.5); applyPerfSettings(); renderSettingsUI(); saveSettings(); });
   bind('setClouds', e => { settings.clouds = !!e.target.checked; applyPerfSettings(); saveSettings(); });
   bind('setParticles', e => { settings.particles = !!e.target.checked; applyWeather(); saveSettings(); });
+  bind('setLeavesFancy', e => { settings.leavesFancy = !!e.target.checked; applyLeafTex(); rebuildAll(); saveSettings(); });   // r238：精致/流畅树叶——切贴图 + 重建网格（faceCulled 随 leavesFancy 变）
   bind('setGen', e => { settings.genBudget = clamp(Math.round(Number(e.target.value) || 3), 1, 6); renderSettingsUI(); saveSettings(); });
   // r193：性能档位一键组合（低/中/高）——改完单项仍可细调
   const applyTier = t => { Object.assign(settings, t); VIEW = settings.dist; ensureChunks(pos.x, pos.z, true); applyPerfSettings(); renderSettingsUI(); saveSettings(); uiSound.click(); };
@@ -7305,7 +7335,9 @@ function closeStatsPanel() { if (!statsOpenFlag) return; statsOpenFlag = false; 
 // ---------- 主循环 ----------
 let last = performance.now(), fpsT = 0, fpsCount = 0, uiT = 0;
 let lastChunkX = Math.floor(pos.x / CS), lastChunkZ = Math.floor(pos.z / CS);
+let shotFrames = 0;   // r238：截图模式帧计数
 function loop(now) {
+  if (window.__shotMode && ++shotFrames > 90) return;   // r238：截图模式（#shot=）渲染 90 帧后停止重排 → 页面 idle，headless --virtual-time-budget 才能收敛出截图（90 帧≈1.5s 虚拟时，留足 data-URI 贴图异步加载）；正常游玩不受影响（__shotMode 未定义）
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const uiPause = invOpenFlag || wbOpenFlag || furnaceOpen || chestOpen || recipeOpenFlag || achPanelOpenFlag || settingsOpenFlag || statsOpenFlag;
@@ -7449,7 +7481,7 @@ window.__mc = {
   // A 档新增：手持视图 / 天气 / 破坏粒子 / 水下视效 / 镜头感 / F3 / 成就
   handSceneRef: () => handScene, handCamRef: () => handCam, armGroupRef: () => armGroup, handMeshRef: () => handMesh,
   handFlatRef: () => handFlat, occludersRef: () => [...OCCLUDERS],
-  leavesRef: () => [...LEAVES], faceCulledRef: faceCulled,   // r235：树叶集合 + 剔面判定（回归断言用）
+  leavesRef: () => [...LEAVES], faceCulledRef: faceCulled, applyLeafTexRef: applyLeafTex, NTILE, TILE,   // r235：树叶集合 + 剔面判定；r238：树叶贴图切换 + 暴露 NTILE/TILE（tile 越界回归断言用）
   swingTRef: () => swingT, lastHandIdRef: () => lastHandId, buildHandMesh, updateHandView,
   weatherRef: () => weather, setWeather: w => { weather = w; applyWeather(); lightningT = (w === 'rain' || w === 'storm') ? 8 + Math.random() * 15 : 0; }, weatherTRef: () => weatherT, setWeatherT: v => { weatherT = v; },   // r214：进雨/雷暴后 8~23s 才落第一道闪电（原版语义；旧版 lightningT 初值 0 导致进雨帧立即雷击伤生物，测试 flake 根因）
   rainMeshRef: () => rainMesh, snowMeshRef: () => snowMesh, updateWeatherFx,

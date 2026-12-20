@@ -1,6 +1,6 @@
 MiniCraft（网页版「我的世界」）更新日志
 ==================================================
-按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r237）。
+按构建轮次 rNNN 记录（构建号随每次交付递增，当前 r238）。
 说明：早期轮次（r153 之前）历史已压缩归档，按功能/批次归组记录；r153 起逐轮记录。
 运行方式、功能全述见 README.md；本文件只记每轮改动。
 
@@ -637,3 +637,14 @@ r237（性能优化：建网格面亮度预计算 + 树叶内面剔除，树冠�
 - 优化② 树叶内面剔除（game.js faceCulled）：去掉 `&& !LEAVES.has(nb)`。r236 起树叶已不透明（贴图孔洞填深绿），叶对叶内面本就被深度缓冲遮挡→剔除安全：树冠成为封闭不透明壳（外观不变/不透视/不单薄），省 2~4× 树叶三角形并加速建网格；叶对空气面保留（壳面密封）。LEAVES 集保留作树叶标识（leavesRef 断言用）。
 - 关键推理：r235「叶对叶不剔」是 cutout（透明）树叶的权宜——剔了会成带孔空心壳透视；r236 树叶不透明后壳密封，剔内面纯为性能优化。截图核验：俯视树冠无金块透出（不透视达标）、侧视浓密体积树冠（不单薄）、62 FPS。
 - 断言：smoke r235 块改写为 r237（叶对叶面剔/空气面不剔/石头面剔/树叶无 transparent 标志）；回归 smoke PASS（exit 0、fps 62、云杉树冠 1114 棵无缺口）+ probe ALL EDGE OK（90 区块）+ probe-ui OK；构建号 r237。
+r238（树叶精致/流畅双模式 + 甘蔗/糖 + 糖 tile 越界修复）
+- 用户持续目标（m30846→m31392）：树叶用原版材质、浓密不单薄、从上往下看不透视地下、兼顾性能；「不要引入bug」。本轮落地原版 Fancy/Fast 双模式 + 甘蔗/糖补全 + 修 tile 越界 bug。
+- 树叶双模式（settings.leavesFancy，默认开=精致）：
+  · 精致（默认）：原版镂空贴图（PACK_TEX_LEAF_FANCY，tint_norm 保留孔洞）+ 叶对叶内面「不剔」→ 树冠多层叠加=浓密不单薄、孔洞透光=透明效果、内面遮挡=从上往下看不会透视到地（原版 Fancy 同语义 MC-85132）。代价：树叶三角形多（内面全渲染）。
+  · 流畅：实心贴图（PACK_TEX，leaf_opaque 孔洞填深绿）+ 叶对叶内面「剔」→ 封闭不透明壳（省 2~4× 三角形，低端性能用）。
+  · faceCulled 随 settings.leavesFancy 分支：`isOpaqueForAO(nb) && !OCCLUDERS.has(nb) && !(LEAVES.has(nb) && settings.leavesFancy)`；applyLeafTex() 按开关切 PACK_TEX/PACK_TEX_LEAF_FANCY 重绘图集；设置面板「精致树叶」checkbox（持久化，默认开）。
+- pack_gen 双输出：MAP tile 9/24/27 仍 leafop（实心，流畅模式）；第二遍同源 tint_norm 生成 PACK_TEX_LEAF_FANCY（保留孔洞，精致模式）；主 PACK 循环跳过叶 tile 交由 applyLeafTex 统一处理。textures.js 重生成（171 tiles）。
+- 甘蔗/糖：芦苇按原版更名甘蔗（BLOCKS 51 / ITEMS 51 同号，循 TNT 69 先例；贴图本就原版 reeds.png）；新增糖物品（145，tile 204=原版 items/sugar.png）；配方 3 甘蔗竖排→1 糖（原版配方，需工作台）；COMPOSTABLE 加甘蔗（0.5）。
+- bug 修复（tile 越界）：糖 tile 204 但 NTILE 仍 204（图集只画 0..203）→ 糖物品图标（itemTile*TILE 越界）/UV（204/204≥1）渲染成黑块/错位，与 r227 刷怪笼同类 bug。修：NTILE 204→205 + pack_gen MAP 加 204:('items/sugar.png')。smoke 加回归断言：全部方块/物品 tile 与 top < NTILE（杜绝此类越界复发）。
+- 验证（headless 截图，定量+目检）：shot 模式 loop 加 90 帧上限（window.__shotMode，渲染后停重排 → virtual-time-budget 才能收敛出截图——修无限 rAF 挂死截图）。侧视：浓密体积树冠（多层叶）、孔洞透光、不单薄；俯视：金块透视仅 82/760000=0.0108%（5 层树冠理论 h^(2N)≈0.009%，可忽略、散点针孔非连续透视）。贴图孔洞密度：实心 0% / 精致 橡桦 39.5% 云杉 35.2%。
+- 断言：smoke PASS（exit 0、fps 62，含 r238 树叶双模式断言 + tile 越界断言）+ probe ALL EDGE OK（90 区块）+ probe-ui OK；构建号 r238。

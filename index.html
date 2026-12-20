@@ -328,7 +328,7 @@
   </div>
   <div id="timeRow"><span id="timeLabel">时间 03:00</span><input id="timeSlider" type="range" min="0" max="23999" step="50" value="3000"></div>
   <div id="saveStatus"></div>
-<div id="buildStamp">构建 r237 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
+<div id="buildStamp">构建 r238 · 若界面看起来仍是旧版，请按 Ctrl+F5 强制刷新</div>
   <div class="keys">
     <b>移动</b> WASD（双击 W 疾跑，飞行中也可疾跑 · 按住 Ctrl 潜行：慢走且不会从方块边缘掉落 · 梯上按住 Space 攀爬 / Ctrl 下爬） · <b>跳跃</b> Space（水中按住上浮，可按空格跨步上岸） · <b>飞行</b> 双击 Space 切换（仅创造模式）<br>
     <b>破坏</b> 鼠标左键（对生物 = 攻击） · <b>放置</b> 鼠标右键（门 = 开/关；手持食物 = 吃；梯子 = 贴墙侧放；钓竿 = 抛竿/收竿；桶 = 舀水/岩浆或放置水源） · <b>快捷栏</b> 1–9 / 滚轮 / 点击槽位<br>
@@ -370,6 +370,8 @@
     <div class="setHint">关掉省一批半透明云面的绘制</div>
     <div class="setRow"><label>降水粒子</label><input type="checkbox" id="setParticles"><span class="setVal">开关</span></div>
     <div class="setHint">关掉省雨/雪粒子的每帧顶点更新（雨天/雪原更明显）</div>
+    <div class="setRow"><label>精致树叶</label><input type="checkbox" id="setLeavesFancy"><span class="setVal">开关</span></div>
+    <div class="setHint">开=原版精致树叶（镂空透明、浓密不单薄、从上往下看不会透视到地）；关=流畅树叶（实心、剔叶面省性能）</div>
     <div class="setRow"><label>流式加载/帧</label><input type="range" id="setGen" min="1" max="6" step="1"><span class="setVal" id="setGenVal"></span></div>
     <div class="setHint">每帧最多生成几个新区块；调低移动时更流畅、但远处填充更慢</div>
     <div class="setRow"><label>性能档位</label><span class="setVal" style="display:flex;gap:6px"><button class="setTier" id="setTierLow">低</button><button class="setTier" id="setTierMid">中</button><button class="setTier" id="setTierHigh">高</button></span></div>

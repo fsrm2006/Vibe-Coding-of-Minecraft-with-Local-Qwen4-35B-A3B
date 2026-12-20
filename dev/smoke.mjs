@@ -3733,16 +3733,44 @@ async function run() {
   }
 
   // ---- r165 光照：水吸光 / 夜下限 / 色温 ----
-  // ---- r237 树叶：不透明贴图（r236 孔洞填深绿）+ 叶对叶内面剔除（树冠=封闭不透明壳，不透视/不单薄，省 2~4× 三角形）----
+  // ---- r238 树叶双模式：精致（默认 leavesFancy=true）=原版镂空贴图（孔洞保留）+ 叶对叶内面「不剔」（多层叠加=浓密不单薄、孔洞透光=透明、内面遮挡=从上往下看不会透视到地）；
+  //      流畅（leavesFancy=false）=实心贴图（孔洞填深绿）+ 叶对叶剔（封闭不透明壳，省 2~4× 三角形）。faceCulled 随 settings.leavesFancy 分支。----
   {
     const lv = mc.leavesRef();
-    if (lv.length !== 3 || !lv.includes(8) || !lv.includes(22) || !lv.includes(24)) throw new Error('r237：LEAVES 应为橡树8/白桦22/云杉24（方块 id）：' + JSON.stringify(lv));
+    if (lv.length !== 3 || !lv.includes(8) || !lv.includes(22) || !lv.includes(24)) throw new Error('r238：LEAVES 应为橡树8/白桦22/云杉24（方块 id）：' + JSON.stringify(lv));
     const fc = mc.faceCulledRef;   // 钩子直接暴露函数本体（非 getter），取引用而非调用
-    if (!fc(8) || !fc(22) || !fc(24)) throw new Error('r237：叶对叶面应剔（树叶已不透明 r236，内面被深度遮挡→剔除省三角形，树冠仍封闭不透视/不单薄）');
-    if (fc(0)) throw new Error('r237：对空气的面不可剔（树冠壳面须密封，否则透视到地下）');
-    if (!fc(3)) throw new Error('r237：对满格不透明石头的面应剔');
-    for (const id of [8, 22, 24]) if (mc.DEF[id] && mc.DEF[id].transparent) throw new Error('r237：树叶 ' + id + ' 不应带 transparent 标志（opaque 桶，贴图孔洞 r236 已填深绿=不透明）');
-    console.log('ASSERT r237：LEAVES={8,22,24}、叶对叶面剔（不透明壳不透视）、空气面不剔（壳密封）、石头面剔、树叶不透明非混合 ✓');
+    const s = mc.settings;
+    const prevFancy = s.leavesFancy;
+    try {
+      // 精致模式（默认）：叶对叶不剔（渲染内面→浓密不单薄、孔洞透光、内面遮挡不透视到地）
+      s.leavesFancy = true;
+      if (fc(8) || fc(22) || fc(24)) throw new Error('r238：精致模式叶对叶面不应剔（渲染内面→树冠浓密不单薄、从上往下不透视到地）');
+      if (fc(0)) throw new Error('r238：对空气的面不可剔（树冠面须密封）');
+      if (!fc(3)) throw new Error('r238：对满格不透明石头的面应剔（与树叶模式无关）');
+      // 流畅模式：叶对叶剔（封闭壳省性能）
+      s.leavesFancy = false;
+      if (!fc(8) || !fc(22) || !fc(24)) throw new Error('r238：流畅模式叶对叶面应剔（封闭不透明壳，省三角形）');
+      if (fc(0)) throw new Error('r238：流畅模式对空气的面不可剔（壳面密封）');
+    } finally { s.leavesFancy = prevFancy; }   // 恢复默认（精致）
+    for (const id of [8, 22, 24]) if (mc.DEF[id] && mc.DEF[id].transparent) throw new Error('r238：树叶 ' + id + ' 不应带 transparent 标志（opaque 桶 + alphaTest 镂空；精致孔洞/流畅填深绿）');
+    console.log('ASSERT r238：LEAVES={8,22,24}；精致(默认)叶对叶不剔(浓密不透视)/流畅叶对叶剔(封闭壳)/空气面不剔/石头面剔/树叶不透明 ✓');
+  }
+
+  {   // r238：tile 越界回归——所有方块/物品引用的 tile 必须 < NTILE（r227 刷怪笼、r238 糖两次踩坑：tile>=NTILE 时 UV/物品图标越界渲染成黑块/错位）
+    const NT = mc.NTILE;
+    let maxTile = 0; const bad = [];
+    for (let i = 1; i < mc.BLOCKS.length; i++) {
+      const b = mc.BLOCKS[i];
+      if (!b) continue;
+      if (typeof b.tile === 'number') { maxTile = Math.max(maxTile, b.tile); if (b.tile >= NT) bad.push('方块' + i + '.tile=' + b.tile); }
+      if (typeof b.top === 'number') { maxTile = Math.max(maxTile, b.top); if (b.top >= NT) bad.push('方块' + i + '.top=' + b.top); }
+    }
+    for (const id of Object.keys(mc.ITEMS)) {
+      const it = mc.ITEMS[id];
+      if (it && typeof it.tile === 'number') { maxTile = Math.max(maxTile, it.tile); if (it.tile >= NT) bad.push('物品' + id + '.tile=' + it.tile); }
+    }
+    if (bad.length) throw new Error('r238：tile 越界（>= NTILE=' + NT + '）：' + bad.join('、'));
+    console.log('ASSERT r238：全部方块/物品 tile < NTILE=' + NT + '（最大 tile=' + maxTile + '，无越界黑块）✓');
   }
 
   {

@@ -141,6 +141,7 @@ MAP = {
     201: ('blocks/prismarine_bricks.png', None, None),   # r226 海晶砖（原版 prismarine_bricks）
     202: ('blocks/cobblestone_mossy.png', None, None),   # r226 苔石（原版 cobblestone_mossy）
     203: ('blocks/mob_spawner.png', None, None),         # r227 刷怪笼（原版 mob_spawner 铁笼；cutout 镂空由程序化 case 203 兜底）
+    204: ('items/sugar.png', None, None),               # r238 糖（原版 items/sugar 白底砂糖颗粒；物品图标透明底）
     # ---- r232 自绘材质 → 原版 1.12.2 贴图（用户要求：桌面材质包优先、尽可能更换）----
     32:  ('blocks/planks_oak.png', None, None),            # 橡木栅栏（原版栅栏模型即橡木木板材质）
     129: ('blocks/farmland_dry.png', None, None),          # 耕地
@@ -470,8 +471,27 @@ lines = ['// 由 dev/pack_gen.py 从 原版材质包_1.12.2.zip（Mojang 官方 
 for tile, uri in sorted(out.items()):
     lines.append('%d: "%s",' % (tile, uri))
 lines.append('};')
+
+# r238：精致树叶贴图套（PACK_TEX_LEAF_FANCY）——原版镂空（孔洞保留），game.js leavesFancy 开时用；与 PACK_TEX 同源同生成
+FANCY_LEAF = {9: ('blocks/leaves_oak.png', (112, 170, 72)), 24: ('blocks/leaves_birch.png', (142, 188, 96)), 27: ('blocks/leaves_spruce.png', (86, 128, 82))}
+fancy_out = {}
+for _tile, (_path, _col) in FANCY_LEAF.items():
+    _full = 'assets/minecraft/textures/' + _path
+    if _full not in entries: continue
+    _im = Image.open(io.BytesIO(zf.read(_full))).convert('RGBA')
+    _im = tint_norm(_im, _col)   # 染色但保留孔洞（cutout 镂空）
+    _im = lift(_im)
+    if _tile in EXTRA_GAMMA: _im = lift(_im, EXTRA_GAMMA[_tile])
+    if _tile in DARK_SCALE: _im = scale_px(_im, DARK_SCALE[_tile])
+    _buf = io.BytesIO(); _im.save(_buf, 'PNG')
+    fancy_out[_tile] = 'data:image/png;base64,' + base64.b64encode(_buf.getvalue()).decode()
+fancy_lines = ['// r238：精致树叶贴图套（原版镂空，孔洞保留）——game.js leavesFancy 开时用；与 PACK_TEX 同源（dev/pack_gen.py 生成）。',
+               'const PACK_TEX_LEAF_FANCY = {']
+for _tile, _uri in sorted(fancy_out.items()):
+    fancy_lines.append('%d: "%s",' % (_tile, _uri))
+fancy_lines.append('};')
 with open(OUT_JS, 'w', encoding='utf-8') as f:
-    f.write('\n'.join(lines) + '\n')
+    f.write('\n'.join(lines) + '\n' + '\n'.join(fancy_lines) + '\n')
 print('written %s: %d tiles, %d bytes' % (OUT_JS, len(out), os.path.getsize(OUT_JS)))
 print('flattened tiles:', flattened)
 if missing: print('MISSING:', missing)
